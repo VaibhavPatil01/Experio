@@ -1,0 +1,28 @@
+# Local development infrastructure for Experio Java backend.
+# Usage (from server-java/):  docker compose up -d   |   docker compose down
+name: experio
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: experio-postgres
+    environment:
+      POSTGRES_DB: experio_core
+      POSTGRES_USER: experio
+      POSTGRES_PASSWORD: experio_dev   # local dev only, never use in production
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U experio -d experio_core"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+volumes:
+  postgres-data:
