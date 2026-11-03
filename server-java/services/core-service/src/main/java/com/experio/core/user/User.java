@@ -51,11 +51,17 @@ public class User {
         this.displayName = displayName;
     }
 
+    public static User withPassword(String email, String displayName, String passwordHash) {
+        User user = new User(email, displayName);
+        user.passwordHash = passwordHash;
+        return user;
+    }
+
     public boolean isEmailVerified() {
         return emailVerifiedAt != null;
     }
 
-    private static String normalizeEmail(String email) {
+    static String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 

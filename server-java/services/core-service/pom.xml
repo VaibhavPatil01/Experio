@@ -92,6 +92,11 @@
 			<scope>test</scope>
 		</dependency>
 
+		<!-- Password hashing (crypto module only; full Spring Security comes in the auth phase) -->
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-crypto</artifactId>
+		</dependency>
 
 	</dependencies>
 
