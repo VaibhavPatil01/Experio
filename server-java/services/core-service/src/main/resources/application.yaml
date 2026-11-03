@@ -1,3 +1,23 @@
 spring:
   application:
     name: core-service
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/experio_core}
+    username: ${DB_USERNAME:experio}
+    password: ${DB_PASSWORD:experio_dev}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+server:
+  port: ${SERVER_PORT:8081}
+
+management:
+  endpoint:
+    health:
+      # Dev convenience: shows DB status in /actuator/health.
+      # Will be restricted once Spring Security is added.
+      show-details: always
