@@ -1,6 +1,10 @@
 spring:
   application:
     name: core-service
+  mvc:
+    apiversion:
+      use:
+        path-segment: 1
 
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/experio_core}

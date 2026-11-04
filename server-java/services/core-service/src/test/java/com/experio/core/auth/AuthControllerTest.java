@@ -1,0 +1,89 @@
+package com.experio.core.auth;
+
+import com.experio.core.user.EmailAlreadyRegisteredException;
+import com.experio.core.user.User;
+import com.experio.core.user.UserService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(AuthController.class)
+class AuthControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private UserService userService;
+
+    @Test
+    void register_returns201_withUserBody_andNoSecrets() throws Exception {
+        User user = User.withPassword("vaibhav@example.com", "Vaibhav", "{bcrypt}hash");
+        when(userService.register("vaibhav@example.com", "Vaibhav", "S3cret!pass")).thenReturn(user);
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+								{"email":"vaibhav@example.com","displayName":"Vaibhav","password":"S3cret!pass"}
+								"""))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value("vaibhav@example.com"))
+                .andExpect(jsonPath("$.displayName").value("Vaibhav"))
+                .andExpect(jsonPath("$.emailVerified").value(false))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.password").doesNotExist());
+    }
+
+    @Test
+    void register_returns400_withFieldErrors_whenInputIsInvalid() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+								{"email":"not-an-email","displayName":"","password":"short"}
+								"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errors.email").exists())
+                .andExpect(jsonPath("$.errors.displayName").exists())
+                .andExpect(jsonPath("$.errors.password").exists());
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void register_returns409_whenEmailAlreadyRegistered() throws Exception {
+        when(userService.register(any(), any(), any()))
+                .thenThrow(new EmailAlreadyRegisteredException("taken@example.com"));
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+								{"email":"taken@example.com","displayName":"X","password":"S3cret!pass"}
+								"""))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Email already registered"));
+    }
+
+    @Test
+    void register_returns400_forUnsupportedApiVersion() throws Exception {
+        mockMvc.perform(post("/api/v2/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+								{"email":"a@example.com","displayName":"A","password":"S3cret!pass"}
+								"""))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(userService);
+    }
+}
