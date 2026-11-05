@@ -16,6 +16,18 @@ spring:
     hibernate:
       ddl-auto: validate
 
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": ${MAIL_SMTP_AUTH:false}
+      "[mail.smtp.starttls.enable]": ${MAIL_SMTP_STARTTLS:false}
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
+
 server:
   port: ${SERVER_PORT:8081}
 
@@ -25,3 +37,13 @@ management:
       # Dev convenience: shows DB status in /actuator/health.
       # Will be restricted once Spring Security is added.
       show-details: always
+  health:
+    mail:
+      enabled: false
+
+experio:
+  mail:
+    from: ${MAIL_FROM:Experio <no-reply@experio.local>}
+  auth:
+    email-verification-url: ${EMAIL_VERIFICATION_URL:http://localhost:5173/verify-email}
+    email-verification-ttl: 24h

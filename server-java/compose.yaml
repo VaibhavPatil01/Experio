@@ -24,5 +24,16 @@ services:
         limits:
           memory: 256M
 
+  mailpit:
+    image: axllent/mailpit:v1.33.0
+    container_name: experio-mailpit
+    ports:
+      - "1025:1025"   # SMTP: the app sends mail here
+      - "8025:8025"   # Web UI: open http://localhost:8025 to read captured emails
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
 volumes:
   postgres-data:
