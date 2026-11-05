@@ -1,4 +1,5 @@
 package com.experio.core.common.web;
+import com.experio.core.auth.InvalidTokenException;
 
 import com.experio.core.user.EmailAlreadyRegisteredException;
 import org.springframework.http.HttpHeaders;
@@ -25,6 +26,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setTitle("Email already registered");
         return problem;
     }
+
+    @ExceptionHandler(InvalidTokenException.class)
+    ProblemDetail handleInvalidToken(InvalidTokenException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST, "The link is invalid, expired or has already been used.");
+        problem.setTitle("Invalid or expired token");
+        return problem;
+    }
+
 
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(

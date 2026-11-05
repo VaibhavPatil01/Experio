@@ -61,6 +61,12 @@ public class User {
         return emailVerifiedAt != null;
     }
 
+    public void markEmailVerified(Instant verifiedAt) {
+        if (emailVerifiedAt == null) {
+            emailVerifiedAt = verifiedAt;
+        }
+    }
+
     static String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }

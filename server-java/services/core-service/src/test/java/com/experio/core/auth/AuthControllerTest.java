@@ -1,5 +1,8 @@
 package com.experio.core.auth;
 
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+
 import com.experio.core.user.EmailAlreadyRegisteredException;
 import com.experio.core.user.User;
 
@@ -26,6 +29,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private RegistrationService registrationService;
+
+    @MockitoBean
+    private EmailVerificationService emailVerificationService;
 
     @Test
     void register_returns201_withUserBody_andNoSecrets() throws Exception {
@@ -86,4 +92,42 @@ class AuthControllerTest {
 
         verifyNoInteractions(registrationService);
     }
+
+    @Test
+    void verifyEmail_returns204_whenTokenIsValid() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+								{"token":"valid-token"}
+								"""))
+                .andExpect(status().isNoContent());
+
+        verify(emailVerificationService).verify("valid-token");
+    }
+
+    @Test
+    void verifyEmail_returns400_whenTokenIsInvalid() throws Exception {
+        doThrow(new InvalidTokenException()).when(emailVerificationService).verify("bad-token");
+
+        mockMvc.perform(post("/api/v1/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+								{"token":"bad-token"}
+								"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid or expired token"));
+    }
+
+    @Test
+    void resendVerification_returns202_evenForUnknownEmail() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/resend-verification")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+								{"email":"unknown@example.com"}
+								"""))
+                .andExpect(status().isAccepted());
+
+        verify(emailVerificationService).resend("unknown@example.com");
+    }
+
 }
