@@ -2,7 +2,7 @@ package com.experio.core.auth;
 
 import com.experio.core.user.EmailAlreadyRegisteredException;
 import com.experio.core.user.User;
-import com.experio.core.user.UserService;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -25,12 +25,12 @@ class AuthControllerTest {
     private MockMvc mockMvc;
 
     @MockitoBean
-    private UserService userService;
+    private RegistrationService registrationService;
 
     @Test
     void register_returns201_withUserBody_andNoSecrets() throws Exception {
         User user = User.withPassword("vaibhav@example.com", "Vaibhav", "{bcrypt}hash");
-        when(userService.register("vaibhav@example.com", "Vaibhav", "S3cret!pass")).thenReturn(user);
+        when(registrationService.register("vaibhav@example.com", "Vaibhav", "S3cret!pass")).thenReturn(user);
 
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -58,12 +58,12 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.errors.displayName").exists())
                 .andExpect(jsonPath("$.errors.password").exists());
 
-        verifyNoInteractions(userService);
+        verifyNoInteractions(registrationService);
     }
 
     @Test
     void register_returns409_whenEmailAlreadyRegistered() throws Exception {
-        when(userService.register(any(), any(), any()))
+        when(registrationService.register(any(), any(), any()))
                 .thenThrow(new EmailAlreadyRegisteredException("taken@example.com"));
 
         mockMvc.perform(post("/api/v1/auth/register")
@@ -84,6 +84,6 @@ class AuthControllerTest {
 								"""))
                 .andExpect(status().isBadRequest());
 
-        verifyNoInteractions(userService);
+        verifyNoInteractions(registrationService);
     }
 }
