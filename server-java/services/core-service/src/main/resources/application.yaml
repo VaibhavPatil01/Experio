@@ -47,3 +47,15 @@ experio:
   auth:
     email-verification-url: ${EMAIL_VERIFICATION_URL:http://localhost:5173/verify-email}
     email-verification-ttl: 24h
+
+  jwt:
+    issuer: experio-core
+    access-token-ttl: 15m
+    key-id: ${JWT_KEY_ID:dev-key-1}
+    private-key-location: ${JWT_PRIVATE_KEY_LOCATION:file:${user.home}/.experio/keys/jwt-private.pem}
+    public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:${user.home}/.experio/keys/jwt-public.pem}
+
+
+#logging:
+#  level:
+#    org.springframework.security: TRACE
