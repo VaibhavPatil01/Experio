@@ -1,4 +1,6 @@
 package com.experio.core.common.web;
+import com.experio.core.auth.EmailNotVerifiedException;
+import com.experio.core.auth.InvalidCredentialsException;
 import com.experio.core.auth.InvalidTokenException;
 
 import com.experio.core.user.EmailAlreadyRegisteredException;
@@ -50,4 +52,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
         return handleExceptionInternal(ex, problem, headers, status, request);
     }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    ProblemDetail handleInvalidCredentials(InvalidCredentialsException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED, "Invalid email or password.");
+        problem.setTitle("Invalid credentials");
+        return problem;
+    }
+
+    @ExceptionHandler(EmailNotVerifiedException.class)
+    ProblemDetail handleEmailNotVerified(EmailNotVerifiedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN, "Please verify your email address before logging in.");
+        problem.setTitle("Email not verified");
+        return problem;
+    }
+
 }

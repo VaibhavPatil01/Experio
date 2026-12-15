@@ -23,6 +23,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+
 @WebMvcTest(AuthController.class)
 @Import(SecurityConfig.class)
 class AuthControllerTest {
@@ -35,6 +38,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private EmailVerificationService emailVerificationService;
+
+    @MockitoBean
+    private LoginService loginService;
 
     @Test
     void register_returns201_withUserBody_andNoSecrets() throws Exception {
@@ -132,5 +138,49 @@ class AuthControllerTest {
 
         verify(emailVerificationService).resend("unknown@example.com");
     }
+
+    @Test
+    void login_returns200_withBearerToken_andNoStoreHeader() throws Exception {
+        when(loginService.login("a@example.com", "S3cret!pass"))
+                .thenReturn(new AccessToken("jwt-value", Instant.parse("2026-12-15T10:15:00Z")));
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+								{"email":"a@example.com","password":"S3cret!pass"}
+								"""))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.accessToken").value("jwt-value"))
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.expiresAt").value("2026-12-15T10:15:00Z"));
+    }
+
+    @Test
+    void login_returns401_forInvalidCredentials() throws Exception {
+        when(loginService.login(any(), any())).thenThrow(new InvalidCredentialsException());
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+								{"email":"a@example.com","password":"wrong-pass"}
+								"""))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.title").value("Invalid credentials"));
+    }
+
+    @Test
+    void login_returns403_whenEmailIsNotVerified() throws Exception {
+        when(loginService.login(any(), any())).thenThrow(new EmailNotVerifiedException());
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+								{"email":"a@example.com","password":"S3cret!pass"}
+								"""))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.title").value("Email not verified"));
+    }
+
 
 }

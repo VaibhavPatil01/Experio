@@ -22,6 +22,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST,
                                 "/api/*/auth/register",
+                                "/api/*/auth/login",
                                 "/api/*/auth/verify-email",
                                 "/api/*/auth/resend-verification").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/*/auth/jwks").permitAll()
