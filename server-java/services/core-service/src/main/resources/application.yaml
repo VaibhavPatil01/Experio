@@ -47,6 +47,8 @@ experio:
   auth:
     email-verification-url: ${EMAIL_VERIFICATION_URL:http://localhost:5173/verify-email}
     email-verification-ttl: 24h
+    refresh-token-ttl: 30d
+
 
   jwt:
     issuer: experio-core

@@ -17,8 +17,6 @@ import java.util.HexFormat;
 @Service
 public class UserTokenService {
 
-    private static final int TOKEN_BYTES = 32;
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final UserTokenRepository userTokenRepository;
     private final Clock clock;
@@ -39,8 +37,8 @@ public class UserTokenService {
         userTokenRepository.findByUserAndPurposeAndUsedAtIsNull(user, purpose)
                 .forEach(previous -> previous.markUsed(now));
 
-        String rawToken = generateRawToken();
-        userTokenRepository.save(new UserToken(user, purpose, hash(rawToken), now.plus(timeToLive)));
+        String rawToken = SecureTokens.generate();
+        userTokenRepository.save(new UserToken(user, purpose, SecureTokens.sha256Hex(rawToken), now.plus(timeToLive)));
         return rawToken;
     }
 
@@ -51,7 +49,7 @@ public class UserTokenService {
     public User consume(String rawToken, TokenPurpose purpose) {
         Instant now = clock.instant();
 
-        UserToken token = userTokenRepository.findByTokenHashAndPurpose(hash(rawToken), purpose)
+        UserToken token = userTokenRepository.findByTokenHashAndPurpose(SecureTokens.sha256Hex(rawToken), purpose)
                 .filter(candidate -> candidate.isUsable(now))
                 .orElseThrow(InvalidTokenException::new);
 
@@ -59,18 +57,6 @@ public class UserTokenService {
         return token.getUser();
     }
 
-    private static String generateRawToken() {
-        byte[] bytes = new byte[TOKEN_BYTES];
-        SECURE_RANDOM.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
 
-    static String hash(String rawToken) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(rawToken.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 algorithm not available", e);
-        }
-    }
+
 }

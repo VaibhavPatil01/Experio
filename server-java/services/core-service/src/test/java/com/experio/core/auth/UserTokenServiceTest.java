@@ -45,7 +45,7 @@ class UserTokenServiceTest {
 
         assertThat(rawToken).hasSize(43).matches("[A-Za-z0-9_-]+");
         assertThat(userTokenRepository.findByTokenHashAndPurpose(rawToken, EMAIL_VERIFICATION)).isEmpty();
-        assertThat(userTokenRepository.findByTokenHashAndPurpose(UserTokenService.hash(rawToken), EMAIL_VERIFICATION)).isPresent();
+        assertThat(userTokenRepository.findByTokenHashAndPurpose(SecureTokens.sha256Hex(rawToken), EMAIL_VERIFICATION)).isPresent();
     }
 
     @Test

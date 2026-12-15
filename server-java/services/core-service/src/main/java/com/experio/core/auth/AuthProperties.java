@@ -11,6 +11,7 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "experio.auth")
 public record AuthProperties(
         @NotBlank String emailVerificationUrl,
-        @NotNull Duration emailVerificationTtl
+        @NotNull Duration emailVerificationTtl,
+        @NotNull Duration refreshTokenTtl
 ) {
 }
