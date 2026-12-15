@@ -1,8 +1,11 @@
 package com.experio.core.auth;
 
-public class InvalidTokenException extends RuntimeException {
+import com.experio.core.common.error.ApiException;
+import com.experio.core.common.error.ErrorCode;
+
+public class InvalidTokenException extends ApiException {
 
     public InvalidTokenException() {
-        super("Token is invalid, expired or already used");
+        super(ErrorCode.INVALID_TOKEN, "Token is invalid, expired or already used");
     }
 }

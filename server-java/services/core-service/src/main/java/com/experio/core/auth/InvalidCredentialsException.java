@@ -1,8 +1,11 @@
 package com.experio.core.auth;
 
-public class InvalidCredentialsException extends RuntimeException {
+import com.experio.core.common.error.ApiException;
+import com.experio.core.common.error.ErrorCode;
+
+public class InvalidCredentialsException extends ApiException {
 
     public InvalidCredentialsException() {
-        super("Invalid email or password");
+        super(ErrorCode.INVALID_CREDENTIALS, "Invalid email or password");
     }
 }

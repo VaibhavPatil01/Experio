@@ -1,8 +1,11 @@
 package com.experio.core.auth;
 
-public class EmailNotVerifiedException extends RuntimeException {
+import com.experio.core.common.error.ApiException;
+import com.experio.core.common.error.ErrorCode;
+
+public class EmailNotVerifiedException extends ApiException {
 
     public EmailNotVerifiedException() {
-        super("Email address is not verified");
+        super(ErrorCode.EMAIL_NOT_VERIFIED, "Email address is not verified");
     }
 }

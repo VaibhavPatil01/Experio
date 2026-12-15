@@ -82,6 +82,7 @@ class AuthControllerTest {
 								"""))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.errors.email").exists())
                 .andExpect(jsonPath("$.errors.displayName").exists())
                 .andExpect(jsonPath("$.errors.password").exists());
@@ -100,7 +101,8 @@ class AuthControllerTest {
 								{"email":"taken@example.com","displayName":"X","password":"S3cret!pass"}
 								"""))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.title").value("Email already registered"));
+                .andExpect(jsonPath("$.title").value("Email already registered"))
+                .andExpect(jsonPath("$.code").value("EMAIL_ALREADY_REGISTERED"));
     }
 
     @Test
@@ -234,7 +236,8 @@ class AuthControllerTest {
                         .header("X-Requested-With", "XMLHttpRequest")
                         .cookie(new Cookie(RefreshTokenCookies.NAME, "stolen-or-expired")))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.title").value("Session expired"));
+                .andExpect(jsonPath("$.title").value("Session expired"))
+                .andExpect(jsonPath("$.code").value("SESSION_EXPIRED"));
     }
 
     @Test

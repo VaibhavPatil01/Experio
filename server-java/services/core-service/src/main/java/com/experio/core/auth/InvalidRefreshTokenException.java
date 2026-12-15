@@ -1,8 +1,11 @@
 package com.experio.core.auth;
 
-public class InvalidRefreshTokenException extends RuntimeException {
+import com.experio.core.common.error.ApiException;
+import com.experio.core.common.error.ErrorCode;
+
+public class InvalidRefreshTokenException extends ApiException {
 
     public InvalidRefreshTokenException() {
-        super("Refresh token is invalid, expired or revoked");
+        super(ErrorCode.SESSION_EXPIRED, "Refresh token is invalid, expired or revoked");
     }
 }
