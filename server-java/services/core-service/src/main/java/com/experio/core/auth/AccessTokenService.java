@@ -16,7 +16,7 @@ import java.util.UUID;
 @Service
 public class AccessTokenService {
 
-    static final String ROLES_CLAIM = "roles";
+    public static final String ROLES_CLAIM = "roles";
 
     private final JwtEncoder jwtEncoder;
     private final JwtProperties jwtProperties;

@@ -16,6 +16,7 @@ import static org.hamcrest.Matchers.containsString;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -49,6 +50,10 @@ class AuthControllerTest {
     private LoginService loginService;
 
     @MockitoBean private SessionService sessionService;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
 
     @Test
     void register_returns201_withUserBody_andNoSecrets() throws Exception {

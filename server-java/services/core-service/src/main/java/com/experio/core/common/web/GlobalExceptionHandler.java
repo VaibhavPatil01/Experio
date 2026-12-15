@@ -5,6 +5,7 @@ import com.experio.core.auth.InvalidRefreshTokenException;
 import com.experio.core.auth.InvalidTokenException;
 
 import com.experio.core.user.EmailAlreadyRegisteredException;
+import com.experio.core.user.UserNotFoundException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -77,6 +78,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setTitle("Session expired");
         return problem;
     }
+
+    @ExceptionHandler(UserNotFoundException.class)
+    ProblemDetail handleUserNotFound(UserNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "User not found.");
+        problem.setTitle("User not found");
+        return problem;
+    }
+
 
 
 }
