@@ -1,6 +1,7 @@
 package com.experio.core.common.web;
 import com.experio.core.auth.EmailNotVerifiedException;
 import com.experio.core.auth.InvalidCredentialsException;
+import com.experio.core.auth.InvalidRefreshTokenException;
 import com.experio.core.auth.InvalidTokenException;
 
 import com.experio.core.user.EmailAlreadyRegisteredException;
@@ -68,5 +69,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setTitle("Email not verified");
         return problem;
     }
+
+    @ExceptionHandler(InvalidRefreshTokenException.class)
+    ProblemDetail handleInvalidRefreshToken(InvalidRefreshTokenException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED, "Your session has expired. Please log in again.");
+        problem.setTitle("Session expired");
+        return problem;
+    }
+
 
 }

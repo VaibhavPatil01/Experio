@@ -9,6 +9,10 @@ import com.experio.core.user.User;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.http.Cookie;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.http.HttpHeaders;
+import static org.hamcrest.Matchers.containsString;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -27,8 +31,10 @@ import java.time.Instant;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 
 @WebMvcTest(AuthController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, RefreshTokenCookies.class})
+@EnableConfigurationProperties(AuthProperties.class)
 class AuthControllerTest {
+
 
     @Autowired
     private MockMvc mockMvc;
@@ -41,6 +47,8 @@ class AuthControllerTest {
 
     @MockitoBean
     private LoginService loginService;
+
+    @MockitoBean private SessionService sessionService;
 
     @Test
     void register_returns201_withUserBody_andNoSecrets() throws Exception {
@@ -141,8 +149,9 @@ class AuthControllerTest {
 
     @Test
     void login_returns200_withBearerToken_andNoStoreHeader() throws Exception {
-        when(loginService.login("a@example.com", "S3cret!pass"))
-                .thenReturn(new AccessToken("jwt-value", Instant.parse("2026-12-15T10:15:00Z")));
+        when(loginService.login("a@example.com", "S3cret!pass")).thenReturn(new AuthSession(
+                new AccessToken("jwt-value", Instant.parse("2026-12-15T10:15:00Z")),
+                new IssuedRefreshToken("refresh-value", Instant.parse("2027-01-14T10:00:00Z"))));
 
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -153,7 +162,13 @@ class AuthControllerTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.accessToken").value("jwt-value"))
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
-                .andExpect(jsonPath("$.expiresAt").value("2026-12-15T10:15:00Z"));
+                .andExpect(jsonPath("$.expiresAt").value("2026-12-15T10:15:00Z"))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("experio_refresh=refresh-value")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("HttpOnly")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Secure")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("SameSite=Strict")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Path=/api/v1/auth")));
+
     }
 
     @Test
@@ -180,6 +195,52 @@ class AuthControllerTest {
 								"""))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.title").value("Email not verified"));
+    }
+
+
+    @Test
+    void refresh_returnsNewAccessToken_andRotatesCookie() throws Exception {
+        when(sessionService.refresh("old-refresh")).thenReturn(new AuthSession(
+                new AccessToken("new-jwt", Instant.parse("2026-12-15T10:30:00Z")),
+                new IssuedRefreshToken("new-refresh", Instant.parse("2027-01-14T10:15:00Z"))));
+
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .header("X-Requested-With", "XMLHttpRequest")
+                        .cookie(new Cookie(RefreshTokenCookies.NAME, "old-refresh")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("new-jwt"))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("experio_refresh=new-refresh")));
+    }
+
+    @Test
+    void refresh_returns400_withoutCsrfHeader() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(new Cookie(RefreshTokenCookies.NAME, "old-refresh")))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(sessionService);
+    }
+
+    @Test
+    void refresh_returns401_whenRefreshTokenIsInvalid() throws Exception {
+        when(sessionService.refresh(any())).thenThrow(new InvalidRefreshTokenException());
+
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .header("X-Requested-With", "XMLHttpRequest")
+                        .cookie(new Cookie(RefreshTokenCookies.NAME, "stolen-or-expired")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.title").value("Session expired"));
+    }
+
+    @Test
+    void logout_returns204_andClearsCookie() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("X-Requested-With", "XMLHttpRequest")
+                        .cookie(new Cookie(RefreshTokenCookies.NAME, "current-refresh")))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+
+        verify(sessionService).logout("current-refresh");
     }
 
 

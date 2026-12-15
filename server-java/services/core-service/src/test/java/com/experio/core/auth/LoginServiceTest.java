@@ -34,24 +34,33 @@ class LoginServiceTest {
     @Mock
     private AccessTokenService accessTokenService;
 
+    @Mock
+    private RefreshTokenService refreshTokenService;
+
     private final PasswordEncoder passwordEncoder = spy(PasswordEncoderFactories.createDelegatingPasswordEncoder());
 
     private LoginService loginService;
 
     @BeforeEach
     void setUp() {
-        loginService = new LoginService(userService, passwordEncoder, accessTokenService);
+        loginService = new LoginService(userService, passwordEncoder, accessTokenService, refreshTokenService);
     }
 
     @Test
-    void login_returnsAccessToken_forVerifiedUserWithCorrectPassword() {
+    void login_returnsSession_forVerifiedUserWithCorrectPassword() {
         User user = userWithPassword("ok@example.com", true);
-        AccessToken token = new AccessToken("jwt-value", Instant.parse("2026-12-15T10:15:00Z"));
+        AccessToken accessToken = new AccessToken("jwt-value", Instant.parse("2026-12-15T10:15:00Z"));
+        IssuedRefreshToken refreshToken = new IssuedRefreshToken("refresh-value", Instant.parse("2027-01-14T10:00:00Z"));
         when(userService.findByEmail("ok@example.com")).thenReturn(Optional.of(user));
-        when(accessTokenService.issue(user)).thenReturn(token);
+        when(accessTokenService.issue(user)).thenReturn(accessToken);
+        when(refreshTokenService.startSession(user)).thenReturn(refreshToken);
 
-        assertThat(loginService.login("ok@example.com", PASSWORD)).isSameAs(token);
+        AuthSession session = loginService.login("ok@example.com", PASSWORD);
+
+        assertThat(session.accessToken()).isSameAs(accessToken);
+        assertThat(session.refreshToken()).isSameAs(refreshToken);
     }
+
 
     @Test
     void login_rejectsWrongPassword() {
@@ -61,6 +70,7 @@ class LoginServiceTest {
         assertThatThrownBy(() -> loginService.login("ok@example.com", "wrong-password"))
                 .isInstanceOf(InvalidCredentialsException.class);
         verify(accessTokenService, never()).issue(any());
+        verify(refreshTokenService, never()).startSession(any());
     }
 
 

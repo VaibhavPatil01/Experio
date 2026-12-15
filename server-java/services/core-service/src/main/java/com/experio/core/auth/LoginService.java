@@ -15,18 +15,21 @@ public class LoginService {
     private final PasswordEncoder passwordEncoder;
     private final AccessTokenService accessTokenService;
     private final String dummyPasswordHash;
+    private final RefreshTokenService refreshTokenService;
 
     public LoginService(UserService userService,
                         PasswordEncoder passwordEncoder,
-                        AccessTokenService accessTokenService) {
+                        AccessTokenService accessTokenService,
+                        RefreshTokenService refreshTokenService) {
         this.userService = userService;
         this.passwordEncoder = passwordEncoder;
         this.accessTokenService = accessTokenService;
+        this.refreshTokenService = refreshTokenService;
         this.dummyPasswordHash = passwordEncoder.encode("timing-attack-protection-dummy-password");
     }
 
-    @Transactional(readOnly = true)
-    public AccessToken login(String email, String rawPassword) {
+    @Transactional
+    public AuthSession login(String email, String rawPassword) {
         Optional<User> candidate = userService.findByEmail(email);
         String storedHash = candidate.map(User::getPasswordHash).orElse(null);
 
@@ -44,6 +47,6 @@ public class LoginService {
             throw new EmailNotVerifiedException();
         }
 
-        return accessTokenService.issue(user);
+        return new AuthSession(accessTokenService.issue(user), refreshTokenService.startSession(user));
     }
 }
