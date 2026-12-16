@@ -122,6 +122,12 @@
 			<artifactId>spring-security-crypto</artifactId>
 		</dependency>
 
+		<!-- HTML sanitization for rich-text post content (version managed in parent POM) -->
+		<dependency>
+			<groupId>org.jsoup</groupId>
+			<artifactId>jsoup</artifactId>
+		</dependency>
+
 		<!-- Email (JavaMail via Spring) -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
