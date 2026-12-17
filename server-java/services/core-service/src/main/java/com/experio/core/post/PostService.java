@@ -1,0 +1,84 @@
+package com.experio.core.post;
+
+import com.experio.core.common.error.StaleVersionException;
+import com.experio.core.common.security.CurrentUser;
+import com.experio.core.company.Company;
+import com.experio.core.company.CompanyService;
+import com.experio.core.user.User;
+import com.experio.core.user.UserNotFoundException;
+import com.experio.core.user.UserService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
+
+/**
+ * Use cases for a single post. Every method returns a {@link PostResponse} built inside the
+ * transaction, so lazy relations are never touched after the persistence context is closed.
+ */
+@Service
+public class PostService {
+
+    private final PostRepository postRepository;
+    private final UserService userService;
+    private final CompanyService companyService;
+
+    public PostService(PostRepository postRepository, UserService userService, CompanyService companyService) {
+        this.postRepository = postRepository;
+        this.userService = userService;
+        this.companyService = companyService;
+    }
+
+    @Transactional
+    public PostResponse create(CurrentUser actor, PostRequest request) {
+        User author = userService.findById(actor.id()).orElseThrow(() -> new UserNotFoundException(actor.id()));
+        Company company = companyService.findOrCreate(request.company());
+
+        Post post = new Post(author, company, request.toDetails(), request.toRoundDetails());
+        // Flush now so database-generated values (score, timestamps, version) are in the response
+        return PostResponse.from(postRepository.saveAndFlush(post), actor);
+    }
+
+    /** Public read; counts a view. {@code viewer} is null for anonymous visitors. */
+    @Transactional
+    public PostResponse view(UUID postId, CurrentUser viewer) {
+        if (postRepository.incrementViewCount(postId) == 0) {
+            throw new PostNotFoundException(postId);
+        }
+        Post post = postRepository.findWithDetailsById(postId).orElseThrow(() -> new PostNotFoundException(postId));
+        return PostResponse.from(post, viewer);
+    }
+
+    /**
+     * Full replacement of the post's editable fields.
+     *
+     * @param expectedVersion the version the client last saw (from the If-Match header)
+     */
+    @Transactional
+    public PostResponse update(UUID postId, CurrentUser actor, long expectedVersion, PostRequest request) {
+        Post post = loadForChange(postId, actor);
+        if (post.getVersion() != expectedVersion) {
+            throw new StaleVersionException("Post " + postId + " is at version " + post.getVersion()
+                    + ", client sent " + expectedVersion);
+        }
+
+        post.update(companyService.findOrCreate(request.company()), request.toDetails(), request.toRoundDetails());
+        // Apply now: bumps @Version (and re-checks it in SQL), refreshes score and updatedAt for the response
+        postRepository.flush();
+        return PostResponse.from(post, actor);
+    }
+
+    @Transactional
+    public void delete(UUID postId, CurrentUser actor) {
+        postRepository.delete(loadForChange(postId, actor));
+    }
+
+    /** Only the author or an admin may change a post. Ownership needs the row, so it is checked here. */
+    private Post loadForChange(UUID postId, CurrentUser actor) {
+        Post post = postRepository.findWithDetailsById(postId).orElseThrow(() -> new PostNotFoundException(postId));
+        if (!post.isAuthoredBy(actor.id()) && !actor.admin()) {
+            throw new PostAccessDeniedException(postId, actor.id());
+        }
+        return post;
+    }
+}

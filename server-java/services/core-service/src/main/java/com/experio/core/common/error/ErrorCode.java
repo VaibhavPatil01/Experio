@@ -18,7 +18,13 @@ public enum ErrorCode {
     SESSION_EXPIRED(HttpStatus.UNAUTHORIZED, "Session expired", "Your session has expired. Please log in again."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found", "User not found."),
     AUTHENTICATION_REQUIRED(HttpStatus.UNAUTHORIZED, "Authentication required", "A valid access token is required to access this resource."),
-    ACCESS_DENIED(HttpStatus.FORBIDDEN, "Access denied", "You do not have permission to access this resource.");
+    ACCESS_DENIED(HttpStatus.FORBIDDEN, "Access denied", "You do not have permission to access this resource."),
+    POST_NOT_FOUND(HttpStatus.NOT_FOUND, "Post not found", "Post not found."),
+    POST_FORBIDDEN(HttpStatus.FORBIDDEN, "Not allowed", "Only the author or an admin can change this post."),
+    STALE_VERSION(HttpStatus.PRECONDITION_FAILED, "Version conflict",
+            "This resource was changed by someone else. Reload it and try again."),
+    PRECONDITION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "Precondition required",
+            "Send the current version in the If-Match header (use the ETag returned by GET).");
 
     private final HttpStatus status;
     private final String title;

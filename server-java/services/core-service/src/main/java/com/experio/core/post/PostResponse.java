@@ -1,0 +1,137 @@
+package com.experio.core.post;
+
+import com.experio.core.common.security.CurrentUser;
+import com.experio.core.company.Company;
+import com.experio.core.user.User;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * A post as returned by the API. Author masking (anonymous / deleted) happens here and only here.
+ */
+public record PostResponse(
+        UUID id,
+        AuthorView author,
+        CompanyView company,
+        String role,
+        PostType postType,
+        String title,
+        String content,
+        String summary,
+        String domain,
+        HiringType hiringType,
+        InterviewMode interviewMode,
+        InterviewResult interviewResult,
+        Difficulty difficulty,
+        Short rating,
+        LocalDate interviewDate,
+        SalaryDto salary,
+        List<String> technologies,
+        List<String> dsaTopics,
+        List<String> coreSubjects,
+        List<String> tags,
+        String preparationDuration,
+        String preparationResources,
+        String overallTips,
+        boolean anonymous,
+        int upvoteCount,
+        int downvoteCount,
+        int score,
+        int commentCount,
+        long viewCount,
+        List<RoundResponse> rounds,
+        boolean editable,
+        Instant createdAt,
+        Instant updatedAt,
+        long version
+) {
+
+    static PostResponse from(Post post, CurrentUser viewer) {
+        boolean viewerIsAuthor = viewer != null && post.isAuthoredBy(viewer.id());
+        boolean editable = viewer != null && (viewerIsAuthor || viewer.admin());
+        return new PostResponse(
+                post.getId(),
+                AuthorView.of(post, viewerIsAuthor),
+                CompanyView.from(post.getCompany()),
+                post.getRole(),
+                post.getPostType(),
+                post.getTitle(),
+                post.getContent(),
+                post.getSummary(),
+                post.getDomain(),
+                post.getHiringType(),
+                post.getInterviewMode(),
+                post.getInterviewResult(),
+                post.getDifficulty(),
+                post.getRating(),
+                post.getInterviewDate(),
+                SalaryDto.from(post.getSalary()),
+                post.getTechnologies(),
+                post.getDsaTopics(),
+                post.getCoreSubjects(),
+                post.getTags(),
+                post.getPreparationDuration(),
+                post.getPreparationResources(),
+                post.getOverallTips(),
+                post.isAnonymous(),
+                post.getUpvoteCount(),
+                post.getDownvoteCount(),
+                post.getScore() == null ? 0 : post.getScore(),
+                post.getCommentCount(),
+                post.getViewCount(),
+                post.getRounds().stream().map(RoundResponse::from).toList(),
+                editable,
+                post.getCreatedAt(),
+                post.getUpdatedAt(),
+                post.getVersion());
+    }
+
+    /**
+     * Who wrote the post, as other people may see it.
+     * id is null whenever the real author must not be revealed.
+     */
+    public record AuthorView(UUID id, String displayName) {
+
+        static final String ANONYMOUS = "Anonymous";
+        static final String DELETED = "Deleted user";
+
+        static AuthorView of(Post post, boolean viewerIsAuthor) {
+            User author = post.getAuthor();
+            if (author == null) {
+                return new AuthorView(null, DELETED);
+            }
+            if (post.isAnonymous() && !viewerIsAuthor) {
+                return new AuthorView(null, ANONYMOUS);
+            }
+            return new AuthorView(author.getId(), author.getDisplayName());
+        }
+    }
+
+    public record CompanyView(UUID id, String name, String slug) {
+
+        static CompanyView from(Company company) {
+            return new CompanyView(company.getId(), company.getName(), company.getSlug());
+        }
+    }
+
+    public record RoundResponse(
+            int position,
+            RoundType roundType,
+            String duration,
+            Difficulty difficulty,
+            List<String> topicsCovered,
+            List<String> questionsAsked,
+            String experienceAndTips,
+            boolean mostImportant
+    ) {
+
+        static RoundResponse from(PostRound round) {
+            return new RoundResponse(round.getPosition(), round.getRoundType(), round.getDuration(),
+                    round.getDifficulty(), round.getTopicsCovered(), round.getQuestionsAsked(),
+                    round.getExperienceAndTips(), round.isMostImportant());
+        }
+    }
+}

@@ -37,6 +37,8 @@ public class SecurityConfig {
                                 "/api/*/auth/verify-email",
                                 "/api/*/auth/resend-verification").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/*/auth/jwks").permitAll()
+                        // Reading posts is public; a valid token (if sent) still identifies the viewer
+                        .requestMatchers(HttpMethod.GET, "/api/*/posts/**").permitAll()
                         .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated()
