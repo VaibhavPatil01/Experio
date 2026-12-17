@@ -2,7 +2,11 @@ package com.experio.core.post;
 
 import com.experio.core.common.error.PreconditionRequiredException;
 import com.experio.core.common.error.StaleVersionException;
+import com.experio.core.common.pagination.CursorPage;
 import com.experio.core.common.security.CurrentUser;
+import com.experio.core.post.feed.PostFeedQuery;
+import com.experio.core.post.feed.PostFeedService;
+import com.experio.core.post.feed.PostSummary;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -10,6 +14,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -31,9 +36,17 @@ import java.util.UUID;
 class PostController {
 
     private final PostService postService;
+    private final PostFeedService postFeedService;
 
-    PostController(PostService postService) {
+    PostController(PostService postService, PostFeedService postFeedService) {
         this.postService = postService;
+        this.postFeedService = postFeedService;
+    }
+
+    /** Public feed with filters, full-text search and keyset pagination. */
+    @GetMapping(version = "1")
+    CursorPage<PostSummary> list(@Valid @ModelAttribute PostFeedQuery query, @AuthenticationPrincipal Jwt jwt) {
+        return postFeedService.list(query, CurrentUser.fromNullable(jwt));
     }
 
     @PostMapping(version = "1")

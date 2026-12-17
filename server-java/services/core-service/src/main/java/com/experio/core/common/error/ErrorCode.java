@@ -24,7 +24,9 @@ public enum ErrorCode {
     STALE_VERSION(HttpStatus.PRECONDITION_FAILED, "Version conflict",
             "This resource was changed by someone else. Reload it and try again."),
     PRECONDITION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "Precondition required",
-            "Send the current version in the If-Match header (use the ETag returned by GET).");
+            "Send the current version in the If-Match header (use the ETag returned by GET)."),
+    INVALID_CURSOR(HttpStatus.BAD_REQUEST, "Invalid cursor",
+            "The pagination cursor is invalid or was created for a different sort order.");
 
     private final HttpStatus status;
     private final String title;

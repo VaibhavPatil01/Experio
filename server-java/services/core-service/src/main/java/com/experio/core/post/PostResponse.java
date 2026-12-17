@@ -100,13 +100,20 @@ public record PostResponse(
 
         static AuthorView of(Post post, boolean viewerIsAuthor) {
             User author = post.getAuthor();
-            if (author == null) {
+            return author == null
+                    ? of(null, null, post.isAnonymous(), viewerIsAuthor)
+                    : of(author.getId(), author.getDisplayName(), post.isAnonymous(), viewerIsAuthor);
+        }
+
+        /** The single masking rule, shared by the post detail and the feed. */
+        public static AuthorView of(UUID authorId, String displayName, boolean anonymousPost, boolean viewerIsAuthor) {
+            if (authorId == null) {
                 return new AuthorView(null, DELETED);
             }
-            if (post.isAnonymous() && !viewerIsAuthor) {
+            if (anonymousPost && !viewerIsAuthor) {
                 return new AuthorView(null, ANONYMOUS);
             }
-            return new AuthorView(author.getId(), author.getDisplayName());
+            return new AuthorView(authorId, displayName);
         }
     }
 
