@@ -6,6 +6,7 @@ import org.apache.kafka.common.TopicPartition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
@@ -18,7 +19,7 @@ import tools.jackson.core.JacksonException;
  * unreachable, and hammering a rate-limited API every second only makes it worse.
  * <p>
  * Retries: 2s, 4s, 8s, 16s, 32s (about a minute in total). The partition waits meanwhile, which keeps
- * the order of one post's events. Malformed events skip the retries: they would fail every time.
+ * the order of one entity's events. Malformed events skip the retries: they would fail every time.
  */
 @Configuration(proxyBeanMethods = false)
 public class KafkaConsumerConfig {
@@ -26,7 +27,8 @@ public class KafkaConsumerConfig {
     @Bean
     DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<String, String> kafkaTemplate, KafkaTopicProperties topics) {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate,
-                (record, exception) -> new TopicPartition(topics.deadLetterTopic(), -1));
+                // partition -1: let Kafka choose, so a DLT does not need as many partitions as its source
+                (record, exception) -> new TopicPartition(topics.deadLetterTopicFor(record.topic()), -1));
 
         ExponentialBackOffWithMaxRetries backOff = new ExponentialBackOffWithMaxRetries(5);
         backOff.setInitialInterval(2_000);
@@ -38,12 +40,11 @@ public class KafkaConsumerConfig {
         return handler;
     }
 
-    /** This service owns its dead-letter topic, so it creates it. */
+    /** This service owns its dead-letter topics, so it creates them. */
     @Bean
-    NewTopic deadLetterTopic(KafkaTopicProperties topics) {
-        return TopicBuilder.name(topics.deadLetterTopic())
-                .partitions(1)
-                .replicas(topics.replicationFactor())
-                .build();
+    KafkaAdmin.NewTopics deadLetterTopics(KafkaTopicProperties topics) {
+        return new KafkaAdmin.NewTopics(topics.deadLetterTopics().stream()
+                .map(name -> TopicBuilder.name(name).partitions(1).replicas(topics.replicationFactor()).build())
+                .toArray(NewTopic[]::new));
     }
 }

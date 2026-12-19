@@ -28,10 +28,7 @@ spring:
         port: ${QDRANT_PORT:6334}
         api-key: ${QDRANT_API_KEY:}
         use-tls: ${QDRANT_USE_TLS:false}
-        # A new collection, not the Node app's "interviews": both can run side by side during the migration
-        collection-name: experio_posts
-        # Creates the collection (cosine distance, size = the model's dimensions) if it is missing
-        initialize-schema: true
+        # Collection names and schema creation: see experio.ai.collections (one store per collection)
     # Spring AI's own retry around each Gemini call. Kept short on purpose: the Kafka error handler
     # retries the whole event with longer pauses, and a consumer must not block for minutes inside one
     # call (Kafka would consider it dead and move its partitions to another instance).
@@ -59,6 +56,7 @@ spring:
         "[allow.auto.create.topics]": false
     listener:
       ack-mode: record
+      # Per listener (post events, user events): one consumer thread per partition
       concurrency: 3
       missing-topics-fatal: false
     # Only used to publish failed records to the dead-letter topic
@@ -78,7 +76,24 @@ management:
       show-details: always
 
 experio:
+  jwt:
+    # Public keys of core-service: this service only VERIFIES tokens, it never issues them
+    jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/api/v1/auth/jwks}
+    issuer: experio-core
   kafka:
     post-events-topic: experio.post.events
-    dead-letter-topic: experio.post.events.ai-service.dlt
+    user-events-topic: experio.user.events
+    # e.g. experio.post.events.ai-service.dlt
+    dead-letter-suffix: .ai-service.dlt
     replication-factor: ${KAFKA_REPLICATION_FACTOR:1}
+  ai:
+    collections:
+      # New collections, not the Node app's "interviews"/"users": both can run side by side
+      posts: experio_posts
+      users: experio_users
+    search:
+      # Values tuned for gemini-embedding-001 in the Node app (see SearchProperties)
+      search-min-similarity: 0.60
+      match-floor: 0.60
+      match-ceiling: 0.75
+      query-cache-size: 500

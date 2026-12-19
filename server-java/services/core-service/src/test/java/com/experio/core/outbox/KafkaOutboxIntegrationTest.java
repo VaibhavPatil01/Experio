@@ -4,6 +4,7 @@ import com.experio.core.KafkaTestcontainersConfiguration;
 import com.experio.core.TestcontainersConfiguration;
 import com.experio.core.common.events.IntegrationEvent;
 import com.experio.core.outbox.OutboxIntegrationTest.TestEvent;
+import com.experio.core.profile.ProfileSnapshot;
 import com.experio.core.profile.ProfileUpdatedEvent;
 import com.jayway.jsonpath.JsonPath;
 import org.apache.kafka.clients.admin.AdminClient;
@@ -86,7 +87,7 @@ class KafkaOutboxIntegrationTest {
     @Test
     void anEvent_arrivesOnItsAggregatesTopic_keyedByAggregateId_withCloudEventsHeaders() {
         UUID userId = UUID.randomUUID();
-        append(new ProfileUpdatedEvent(userId, 3));
+        append(profileUpdated(userId, 3));
         UUID eventId = jdbc.queryForObject("SELECT event_id FROM outbox_events WHERE aggregate_id = ?", UUID.class, userId);
 
         assertThat(relay.publishPending()).isEqualTo(1);
@@ -110,8 +111,8 @@ class KafkaOutboxIntegrationTest {
     void eventsOfOneAggregate_landInOnePartition_inTheOrderTheyHappened() {
         UUID userId = UUID.randomUUID();
         for (int version = 1; version <= 5; version++) {
-            append(new ProfileUpdatedEvent(userId, version));
-            append(new ProfileUpdatedEvent(UUID.randomUUID(), version)); // other users in between
+            append(profileUpdated(userId, version));
+            append(profileUpdated(UUID.randomUUID(), version)); // other users in between
         }
         while (relay.publishPending() > 0) {
             // drain
@@ -138,6 +139,12 @@ class KafkaOutboxIntegrationTest {
 
     private void append(IntegrationEvent event) {
         transactionTemplate.executeWithoutResult(status -> publisher.publishEvent(event));
+    }
+
+    /** Any event works for testing the transport; the profile content is irrelevant here. */
+    private static ProfileUpdatedEvent profileUpdated(UUID userId, long version) {
+        return new ProfileUpdatedEvent(userId, version,
+                new ProfileSnapshot(null, null, 0, List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
     }
 
     /**

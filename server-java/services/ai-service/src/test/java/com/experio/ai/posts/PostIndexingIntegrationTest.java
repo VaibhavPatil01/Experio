@@ -16,9 +16,8 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.Header;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.document.Document;
-import org.springframework.ai.vectorstore.SearchRequest;
-import org.springframework.ai.vectorstore.VectorStore;
+import com.experio.ai.search.PostMatch;
+import com.experio.ai.search.PostSearchService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.ConsumerFactory;
@@ -71,7 +70,7 @@ class PostIndexingIntegrationTest {
     private QdrantClient qdrant;
 
     @Autowired
-    private VectorStore vectorStore;
+    private PostSearchService search;
 
     @Autowired
     private FakeEmbeddingModel embeddings;
@@ -97,9 +96,8 @@ class PostIndexingIntegrationTest {
                 .startsWith("Entity Type: Interview Experience")
                 .contains("Hiring Type: Off Campus", "Round 1 (Technical Interview)", "consumer groups");
 
-        List<Document> hits = vectorStore.similaritySearch(SearchRequest.builder()
-                .query("Initech Kafka interview " + marker).topK(1).build());
-        assertThat(hits).extracting(Document::getId).containsExactly(postId.toString());
+        assertThat(search.search("Initech Kafka interview " + marker, 1))
+                .extracting(PostMatch::postId).containsExactly(postId);
     }
 
     @Test
@@ -192,8 +190,9 @@ class PostIndexingIntegrationTest {
     }
 
     @Test
-    void theListener_consumesAsTheServicesOwnGroup() {
+    void theListeners_consumeAsTheServicesOwnGroup() {
         assertThat(listeners.getListenerContainer("post-events").getGroupId()).isEqualTo("ai-service");
+        assertThat(listeners.getListenerContainer("user-events").getGroupId()).isEqualTo("ai-service");
     }
 
     // ---------------------------------------------------------------- helpers

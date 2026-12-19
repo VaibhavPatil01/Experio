@@ -14,6 +14,7 @@ import org.testcontainers.utility.DockerImageName;
 public class TestcontainersConfiguration {
 
     public static final String POST_EVENTS = "experio.post.events";
+    public static final String USER_EVENTS = "experio.user.events";
 
     @Bean
     @ServiceConnection
@@ -32,9 +33,14 @@ public class TestcontainersConfiguration {
         return new FakeEmbeddingModel();
     }
 
-    /** In real environments core-service creates this topic; in tests nobody else is around to do it. */
+    /** In real environments core-service creates these topics; in tests nobody else is around to do it. */
     @Bean
     NewTopic postEventsTopic() {
         return TopicBuilder.name(POST_EVENTS).partitions(3).replicas(1).build();
+    }
+
+    @Bean
+    NewTopic userEventsTopic() {
+        return TopicBuilder.name(USER_EVENTS).partitions(3).replicas(1).build();
     }
 }

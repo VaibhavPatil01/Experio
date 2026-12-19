@@ -77,6 +77,20 @@ spring:
                     redis-rate-limiter.replenishRate: 50
                     redis-rate-limiter.burstCapacity: 100
 
+            # Search, similar posts, recommendations. Stricter than the rest: a search costs a Gemini call,
+            # and the free tier's quota is shared by all users. 30 at once, then 1 per second per IP.
+            - id: ai-service
+              uri: ${experio.services.ai-url}
+              order: 1
+              predicates:
+                - Path=/api/*/ai/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@clientIpKeyResolver}"
+                    redis-rate-limiter.replenishRate: 1
+                    redis-rate-limiter.burstCapacity: 30
+
             # Everything else under /api (posts, comments, profiles, refresh, logout, JWKS)
             - id: core-service
               uri: ${experio.services.core-url}
@@ -105,3 +119,4 @@ experio:
     # Internal addresses; in Kubernetes these become service names (http://core-service:8081)
     core-url: ${CORE_SERVICE_URL:http://localhost:8081}
     notification-url: ${NOTIFICATION_SERVICE_URL:http://localhost:8082}
+    ai-url: ${AI_SERVICE_URL:http://localhost:8083}

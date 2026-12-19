@@ -37,18 +37,21 @@ class GatewayIntegrationTest {
     private static final String FRONTEND = "http://localhost:5173";
     private static final StubService CORE = new StubService("core");
     private static final StubService NOTIFICATION = new StubService("notification");
+    private static final StubService AI = new StubService("ai");
     private static final AtomicInteger NEXT_IP = new AtomicInteger(1);
 
     @DynamicPropertySource
     static void serviceUrls(DynamicPropertyRegistry registry) {
         registry.add("experio.services.core-url", CORE::url);
         registry.add("experio.services.notification-url", NOTIFICATION::url);
+        registry.add("experio.services.ai-url", AI::url);
     }
 
     @AfterAll
     static void stopStubs() {
         CORE.close();
         NOTIFICATION.close();
+        AI.close();
     }
 
     @LocalServerPort
@@ -72,6 +75,30 @@ class GatewayIntegrationTest {
         expectService(HttpMethod.GET, "/api/v1/notifications", "notification");
         expectService(HttpMethod.GET, "/api/v1/notifications/unread-count", "notification");
         expectService(HttpMethod.PUT, "/api/v1/notifications/read-all", "notification");
+        expectService(HttpMethod.GET, "/api/v1/ai/search?q=kafka", "ai");
+        expectService(HttpMethod.GET, "/api/v1/ai/recommendations", "ai");
+    }
+
+    @Test
+    void aiEndpoints_allowABurstOf30PerClient_thenAnswer429() {
+        search(nextIp()).expectStatus().isOk(); // warm-up, as in the auth test
+
+        String visitor = nextIp();
+        for (int i = 1; i <= 30; i++) {
+            search(visitor).expectStatus().isOk();
+        }
+        // One token trickles back per second, so a slow machine may get one or two more through
+        int status = 0;
+        int aiBefore = 0;
+        for (int extra = 0; extra < 5 && status != 429; extra++) {
+            aiBefore = AI.requests();
+            status = search(visitor).returnResult(String.class).getStatus().value();
+        }
+        assertThat(status).isEqualTo(429);
+        assertThat(AI.requests()).as("a rejected search never costs a Gemini call").isEqualTo(aiBefore);
+
+        // Other parts of the API are limited separately: the same visitor can still read posts
+        client.get().uri("/api/v1/posts").header("X-Forwarded-For", visitor).exchange().expectStatus().isOk();
     }
 
     @Test
@@ -197,6 +224,10 @@ class GatewayIntegrationTest {
                 .header(HttpHeaders.CONTENT_TYPE, "application/json")
                 .bodyValue("{\"email\":\"a@example.com\",\"password\":\"x\"}")
                 .exchange();
+    }
+
+    private WebTestClient.ResponseSpec search(String clientIp) {
+        return client.get().uri("/api/v1/ai/search?q=kafka").header("X-Forwarded-For", clientIp).exchange();
     }
 
     private void openWebSocket(String origin, org.springframework.web.reactive.socket.WebSocketHandler handler) {

@@ -151,8 +151,22 @@ class ProfileApiIntegrationTest {
                 "SELECT education -> 0 ->> 'degree' FROM user_profiles WHERE user_id = ?", String.class, alice.getId()))
                 .isEqualTo("B.E.");
 
-        assertThat(applicationEvents.stream(ProfileUpdatedEvent.class))
-                .containsExactly(new ProfileUpdatedEvent(alice.getId(), 1));
+        assertThat(applicationEvents.stream(ProfileUpdatedEvent.class)).singleElement().satisfies(event -> {
+            assertThat(event.userId()).isEqualTo(alice.getId());
+            assertThat(event.version()).isEqualTo(1);
+            // What ai-service needs to match posts to this user ...
+            assertThat(event.profile().skills()).containsExactly("Java", "Spring");
+            assertThat(event.profile().experienceMonths()).isEqualTo(18);
+            assertThat(event.profile().workExperience())
+                    .containsExactly(new ProfileSnapshot.Work("SDE-1", "Acme", "Payments team"));
+            assertThat(event.profile().education()).containsExactly(new ProfileSnapshot.Study("B.E.", "Computer"));
+            assertThat(event.profile().certifications()).containsExactly("AWS CCP");
+        });
+        // ... and nothing private: contact details never leave core-service
+        assertThat(jdbc.queryForObject(
+                "SELECT payload::text FROM outbox_events WHERE aggregate_id = ? AND event_type = 'profile.updated.v1'",
+                String.class, alice.getId()))
+                .doesNotContain("98765", "github.com", "Pune", "8.9 CGPA");
     }
 
     @Test

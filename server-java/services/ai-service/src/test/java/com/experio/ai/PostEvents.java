@@ -36,18 +36,28 @@ public final class PostEvents {
         return record(postId.toString(), type, snapshot(postId, authorId, version, title));
     }
 
+    /** A new post (version 0) with its own body text, for search tests. */
+    public static ProducerRecord<String, String> published(UUID postId, UUID authorId, String title, String contentText) {
+        return record(postId.toString(), PUBLISHED, snapshot(postId, authorId, 0, title, contentText));
+    }
+
     public static ProducerRecord<String, String> deleted(UUID postId) {
         return record(postId.toString(), DELETED, "{\"postId\":\"%s\"}".formatted(postId));
     }
 
     /** The JSON of a {@code PostPublishedEvent} as written by core-service's outbox. */
     public static String snapshot(UUID postId, UUID authorId, long version, String title) {
+        return snapshot(postId, authorId, version, title,
+                "Two rounds about Kafka consumer groups and Spring Boot transactions.");
+    }
+
+    public static String snapshot(UUID postId, UUID authorId, long version, String title, String contentText) {
         return """
                 {"post":{
                   "postId":"%s","authorId":"%s","anonymous":true,
                   "company":"Initech","role":"Backend Engineer","postType":"INTERVIEW_EXPERIENCE",
                   "title":"%s",
-                  "contentText":"Two rounds about Kafka consumer groups and Spring Boot transactions.",
+                  "contentText":"%s",
                   "domain":"Backend","hiringType":"OFF_CAMPUS","interviewMode":"ONLINE",
                   "interviewResult":"SELECTED","difficulty":"MEDIUM",
                   "technologies":["Java","Kafka"],"dsaTopics":["Graphs"],"coreSubjects":["DBMS"],"tags":[],
@@ -57,7 +67,7 @@ public final class PostEvents {
                   "createdAt":"2026-12-01T08:30:00Z","version":%d,
                   "someFutureField":"ignored"
                 }}
-                """.formatted(postId, authorId, title, version);
+                """.formatted(postId, authorId, title, contentText, version);
     }
 
     private static byte[] bytes(String value) {

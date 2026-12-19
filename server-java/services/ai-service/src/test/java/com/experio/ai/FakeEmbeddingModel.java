@@ -24,14 +24,19 @@ import java.util.zip.CRC32;
  */
 public class FakeEmbeddingModel implements EmbeddingModel {
 
-    public static final int DIMENSIONS = 64;
+    /** Many buckets, few collisions: unrelated texts score close to 0, related ones clearly above. */
+    public static final int DIMENSIONS = 1024;
+
+    /** Any text containing this word makes the call fail, without affecting other tests' calls. */
+    public static final String FAILING_WORD = "simulatedoutage";
 
     private final List<String> embeddedTexts = new CopyOnWriteArrayList<>();
     private final AtomicInteger failuresToSimulate = new AtomicInteger();
 
     @Override
     public EmbeddingResponse call(EmbeddingRequest request) {
-        if (failuresToSimulate.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+        if (failuresToSimulate.getAndUpdate(n -> Math.max(0, n - 1)) > 0
+                || request.getInstructions().stream().anyMatch(text -> text.contains(FAILING_WORD))) {
             throw new IllegalStateException("Simulated Gemini failure: 429 Too Many Requests");
         }
         List<Embedding> embeddings = new ArrayList<>();

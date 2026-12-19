@@ -56,7 +56,7 @@ public class ProfileService {
         // Apply now: bumps @Version (re-checked in SQL against concurrent writers) before building the response
         profileRepository.flush();
 
-        events.publishEvent(new ProfileUpdatedEvent(userId, profile.getVersion()));
+        events.publishEvent(new ProfileUpdatedEvent(userId, profile.getVersion(), ProfileSnapshot.of(profile)));
         return MyProfileResponse.from(profile);
     }
 
