@@ -20,11 +20,14 @@ import java.util.UUID;
 public class PostService {
 
     private final PostRepository postRepository;
+    private final PostEngagementRepository engagementRepository;
     private final UserService userService;
     private final CompanyService companyService;
 
-    public PostService(PostRepository postRepository, UserService userService, CompanyService companyService) {
+    public PostService(PostRepository postRepository, PostEngagementRepository engagementRepository,
+                       UserService userService, CompanyService companyService) {
         this.postRepository = postRepository;
+        this.engagementRepository = engagementRepository;
         this.userService = userService;
         this.companyService = companyService;
     }
@@ -36,7 +39,7 @@ public class PostService {
 
         Post post = new Post(author, company, request.toDetails(), request.toRoundDetails());
         // Flush now so database-generated values (score, timestamps, version) are in the response
-        return PostResponse.from(postRepository.saveAndFlush(post), actor);
+        return PostResponse.from(postRepository.saveAndFlush(post), actor, ViewerState.NONE);
     }
 
     /** Public read; counts a view. {@code viewer} is null for anonymous visitors. */
@@ -46,7 +49,7 @@ public class PostService {
             throw new PostNotFoundException(postId);
         }
         Post post = postRepository.findWithDetailsById(postId).orElseThrow(() -> new PostNotFoundException(postId));
-        return PostResponse.from(post, viewer);
+        return PostResponse.from(post, viewer, viewerStateOf(postId, viewer));
     }
 
     /**
@@ -65,12 +68,16 @@ public class PostService {
         post.update(companyService.findOrCreate(request.company()), request.toDetails(), request.toRoundDetails());
         // Apply now: bumps @Version (and re-checks it in SQL), refreshes score and updatedAt for the response
         postRepository.flush();
-        return PostResponse.from(post, actor);
+        return PostResponse.from(post, actor, viewerStateOf(postId, actor));
     }
 
     @Transactional
     public void delete(UUID postId, CurrentUser actor) {
         postRepository.delete(loadForChange(postId, actor));
+    }
+
+    private ViewerState viewerStateOf(UUID postId, CurrentUser viewer) {
+        return viewer == null ? ViewerState.NONE : engagementRepository.viewerState(postId, viewer.id());
     }
 
     /** Only the author or an admin may change a post. Ownership needs the row, so it is checked here. */

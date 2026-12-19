@@ -48,14 +48,33 @@ public class PostFeedService {
                 query.minRating(),
                 query.author(),
                 includeAnonymous,
+                viewer == null ? null : viewer.id(),
+                null,
                 after,
                 limit + 1);
 
+        return page(criteria, limit, viewer);
+    }
+
+    /** The caller's bookmarked posts, newest post first, with the same cursor mechanics as the feed. */
+    @Transactional(readOnly = true)
+    public CursorPage<PostSummary> bookmarks(CurrentUser user, Integer requestedLimit, String cursor) {
+        PostSort sort = PostSort.NEW;
+        int limit = requestedLimit == null ? DEFAULT_LIMIT : requestedLimit;
+        PostFeedCriteria criteria = new PostFeedCriteria(
+                sort, null, List.of(), List.of(), List.of(), List.of(), null, null, true,
+                user.id(), user.id(),
+                isBlank(cursor) ? null : PostCursor.decode(cursor.trim(), sort),
+                limit + 1);
+        return page(criteria, limit, user);
+    }
+
+    private CursorPage<PostSummary> page(PostFeedCriteria criteria, int limit, CurrentUser viewer) {
         List<PostFeedRow> rows = postFeedRepository.find(criteria);
         boolean hasNextPage = rows.size() > limit;
         List<PostFeedRow> page = hasNextPage ? rows.subList(0, limit) : rows;
 
-        String nextCursor = hasNextPage ? PostCursor.after(sort, page.getLast()).encode() : null;
+        String nextCursor = hasNextPage ? PostCursor.after(criteria.sort(), page.getLast()).encode() : null;
         return new CursorPage<>(page.stream().map(row -> PostSummary.from(row, viewer)).toList(), nextCursor);
     }
 

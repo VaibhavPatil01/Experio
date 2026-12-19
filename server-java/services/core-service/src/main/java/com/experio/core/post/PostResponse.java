@@ -44,12 +44,14 @@ public record PostResponse(
         long viewCount,
         List<RoundResponse> rounds,
         boolean editable,
+        Integer myVote,
+        boolean bookmarked,
         Instant createdAt,
         Instant updatedAt,
         long version
 ) {
 
-    static PostResponse from(Post post, CurrentUser viewer) {
+    static PostResponse from(Post post, CurrentUser viewer, ViewerState viewerState) {
         boolean viewerIsAuthor = viewer != null && post.isAuthoredBy(viewer.id());
         boolean editable = viewer != null && (viewerIsAuthor || viewer.admin());
         return new PostResponse(
@@ -84,6 +86,8 @@ public record PostResponse(
                 post.getViewCount(),
                 post.getRounds().stream().map(RoundResponse::from).toList(),
                 editable,
+                viewerState.myVote(),
+                viewerState.bookmarked(),
                 post.getCreatedAt(),
                 post.getUpdatedAt(),
                 post.getVersion());

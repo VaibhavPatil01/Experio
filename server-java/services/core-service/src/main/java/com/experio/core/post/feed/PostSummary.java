@@ -31,6 +31,8 @@ public record PostSummary(
         int score,
         int commentCount,
         long viewCount,
+        Integer myVote,
+        boolean bookmarked,
         Instant createdAt
 ) {
 
@@ -55,6 +57,8 @@ public record PostSummary(
                 row.score(),
                 row.commentCount(),
                 row.viewCount(),
+                row.myVote(),
+                row.bookmarked(),
                 row.createdAt());
     }
 }

@@ -24,16 +24,30 @@ import java.util.UUID;
 @Repository
 class PostFeedRepository {
 
-    private static final String SELECT = """
+    private static final String COLUMNS = """
             SELECT p.id, p.title, p.role, p.post_type, p.summary, left(p.content_text, 240) AS excerpt,
                    p.difficulty, p.interview_result, p.rating, p.technologies, p.tags, p.is_anonymous,
                    p.upvote_count, p.downvote_count, p.score, p.comment_count, p.view_count, p.created_at,
                    c.id AS company_id, c.name AS company_name, c.slug AS company_slug,
-                   u.id AS author_id, u.display_name AS author_name
+                   u.id AS author_id, u.display_name AS author_name""";
+
+    private static final String FROM = """
+
             FROM posts p
             JOIN companies c ON c.id = p.company_id
             LEFT JOIN users u ON u.id = p.author_id
             """;
+
+    // The viewer's own vote/bookmark per row: LEFT JOINs on the primary keys, so one index lookup each
+    private static final String VIEWER_COLUMNS = ",\n       mv.value AS my_vote, (mb.post_id IS NOT NULL) AS bookmarked";
+    private static final String VIEWER_JOINS = """
+            LEFT JOIN post_votes mv ON mv.post_id = p.id AND mv.user_id = :viewerId
+            LEFT JOIN post_bookmarks mb ON mb.post_id = p.id AND mb.user_id = :viewerId
+            """;
+    private static final String NO_VIEWER_COLUMNS = ",\n       NULL::smallint AS my_vote, FALSE AS bookmarked";
+
+    private static final String BOOKMARKED_BY_JOIN =
+            "JOIN post_bookmarks fb ON fb.post_id = p.id AND fb.user_id = :bookmarkedBy\n";
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -44,6 +58,18 @@ class PostFeedRepository {
     List<PostFeedRow> find(PostFeedCriteria criteria) {
         List<String> where = new ArrayList<>();
         MapSqlParameterSource params = new MapSqlParameterSource();
+
+        StringBuilder select = new StringBuilder(COLUMNS);
+        if (criteria.viewerId() != null) {
+            select.append(VIEWER_COLUMNS).append(FROM).append(VIEWER_JOINS);
+            params.addValue("viewerId", criteria.viewerId());
+        } else {
+            select.append(NO_VIEWER_COLUMNS).append(FROM);
+        }
+        if (criteria.bookmarkedBy() != null) {
+            select.append(BOOKMARKED_BY_JOIN);
+            params.addValue("bookmarkedBy", criteria.bookmarkedBy());
+        }
 
         if (criteria.text() != null) {
             where.add("p.search_vector @@ websearch_to_tsquery('english', :text)");
@@ -84,7 +110,7 @@ class PostFeedRepository {
             params.addValue("cursorId", criteria.after().id());
         }
 
-        String sql = SELECT
+        String sql = select
                 + (where.isEmpty() ? "" : "WHERE " + String.join("\n  AND ", where) + "\n")
                 + "ORDER BY " + criteria.sort().orderBy + "\n"
                 + "LIMIT :limit";
@@ -117,7 +143,9 @@ class PostFeedRepository {
                 rs.getString("company_name"),
                 rs.getString("company_slug"),
                 rs.getObject("author_id", UUID.class),
-                rs.getString("author_name"));
+                rs.getString("author_name"),
+                rs.getObject("my_vote") == null ? null : rs.getInt("my_vote"),
+                rs.getBoolean("bookmarked"));
     }
 
     private static List<String> textArray(ResultSet rs, String column) throws SQLException {

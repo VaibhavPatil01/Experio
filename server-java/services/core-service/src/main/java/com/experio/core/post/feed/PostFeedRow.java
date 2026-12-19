@@ -28,6 +28,8 @@ record PostFeedRow(
         String companyName,
         String companySlug,
         UUID authorId,
-        String authorName
+        String authorName,
+        Integer myVote,
+        boolean bookmarked
 ) {
 }
