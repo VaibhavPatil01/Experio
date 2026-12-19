@@ -33,6 +33,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers("/error").permitAll()
+                        // The WebSocket handshake cannot carry a bearer header; the token is checked on
+                        // the STOMP CONNECT frame instead (StompAuthChannelInterceptor)
+                        .requestMatchers("/ws/notifications").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
         return http.build();

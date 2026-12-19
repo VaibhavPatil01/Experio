@@ -56,9 +56,6 @@ class NotificationController {
         return ResponseEntity.noContent().build();
     }
 
-    record UnreadCount(long count) {
-    }
-
     private static UUID userId(Jwt jwt) {
         return UUID.fromString(jwt.getSubject());
     }

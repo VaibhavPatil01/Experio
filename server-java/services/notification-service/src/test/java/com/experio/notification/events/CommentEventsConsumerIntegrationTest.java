@@ -1,30 +1,32 @@
 package com.experio.notification.events;
 
-import com.experio.notification.TestcontainersConfiguration;
+import com.experio.notification.Await;
+import com.experio.notification.IntegrationTest;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.Header;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 
+import static com.experio.notification.CommentEvents.COMMENT_ADDED;
+import static com.experio.notification.CommentEvents.payload;
+import static com.experio.notification.CommentEvents.record;
 import static com.experio.notification.TestcontainersConfiguration.COMMENT_EVENTS;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -35,11 +37,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Kafka guarantees order only within a partition, so tests that need "A was consumed before B" send
  * both with the same key and wait for B.
  */
-@SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@IntegrationTest
 class CommentEventsConsumerIntegrationTest {
 
-    private static final Duration TIMEOUT = Duration.ofSeconds(30);
     private static final String DLT = "experio.comment.events.notification-service.dlt";
 
     @Autowired
@@ -63,17 +63,17 @@ class CommentEventsConsumerIntegrationTest {
         UUID commentId = UUID.randomUUID();
         Instant occurredAt = Instant.parse("2026-12-01T08:30:00Z");
 
-        send(commentId, UUID.randomUUID(), "comment.added.v1", occurredAt,
+        send(UUID.randomUUID(), UUID.randomUUID(), COMMENT_ADDED, occurredAt,
                 payload(commentId, alice, postAuthor, null, null, false));
 
-        awaitTrue(() -> countFor(postAuthor) == 1);
+        Await.until(() -> countFor(postAuthor) == 1);
         Map<String, Object> row = jdbc.sql("SELECT * FROM notifications WHERE recipient_id = :r")
                 .param("r", postAuthor).query().singleRow();
         assertThat(row.get("type")).isEqualTo("POST_COMMENTED");
         assertThat(row.get("actor_id")).isEqualTo(alice);
         assertThat(row.get("comment_id")).isEqualTo(commentId);
         // Event time, not processing time
-        assertThat(((java.sql.Timestamp) row.get("created_at")).toInstant()).isEqualTo(occurredAt);
+        assertThat(((Timestamp) row.get("created_at")).toInstant()).isEqualTo(occurredAt);
     }
 
     @Test
@@ -82,11 +82,11 @@ class CommentEventsConsumerIntegrationTest {
         UUID eventId = UUID.randomUUID();
         String duplicate = payload(UUID.randomUUID(), alice, postAuthor, null, null, false);
 
-        send(key, eventId, "comment.added.v1", Instant.now(), duplicate);
-        send(key, eventId, "comment.added.v1", Instant.now(), duplicate); // same ce_id: at-least-once redelivery
+        send(key, eventId, COMMENT_ADDED, Instant.now(), duplicate);
+        send(key, eventId, COMMENT_ADDED, Instant.now(), duplicate); // same ce_id: at-least-once redelivery
         UUID marker = sendMarker(key);
 
-        awaitTrue(() -> countFor(marker) == 1); // same key => the duplicate was consumed before the marker
+        Await.until(() -> countFor(marker) == 1); // same key => the duplicate was consumed before the marker
         assertThat(countFor(postAuthor)).isEqualTo(1);
         assertThat(jdbc.sql("SELECT count(*) FROM processed_events WHERE event_id = :id")
                 .param("id", eventId).query(Long.class).single()).isEqualTo(1);
@@ -94,10 +94,10 @@ class CommentEventsConsumerIntegrationTest {
 
     @Test
     void anAnonymousAuthor_isNotStoredAsTheActor() {
-        send(UUID.randomUUID(), UUID.randomUUID(), "comment.added.v1", Instant.now(),
+        send(UUID.randomUUID(), UUID.randomUUID(), COMMENT_ADDED, Instant.now(),
                 payload(UUID.randomUUID(), postAuthor, postAuthor, alice, null, true));
 
-        awaitTrue(() -> countFor(alice) == 1);
+        Await.until(() -> countFor(alice) == 1);
         assertThat(jdbc.sql("SELECT * FROM notifications WHERE recipient_id = :r")
                 .param("r", alice).query().singleRow()).containsEntry("actor_id", null);
     }
@@ -108,19 +108,19 @@ class CommentEventsConsumerIntegrationTest {
         send(key, UUID.randomUUID(), "comment.edited.v1", Instant.now(), "{\"anything\":true}");
         UUID marker = sendMarker(key);
 
-        awaitTrue(() -> countFor(marker) == 1);
+        Await.until(() -> countFor(marker) == 1);
         assertThat(dltRecordsWithKey(key, Duration.ofSeconds(2))).isEmpty();
     }
 
     @Test
     void aPoisonEvent_goesToTheDeadLetterTopic_andLaterEventsStillFlow() {
         UUID key = UUID.randomUUID();
-        send(key, UUID.randomUUID(), "comment.added.v1", Instant.now(), "{not json");
+        send(key, UUID.randomUUID(), COMMENT_ADDED, Instant.now(), "{not json");
         UUID marker = sendMarker(key);
 
-        awaitTrue(() -> countFor(marker) == 1);
+        Await.until(() -> countFor(marker) == 1);
 
-        List<ConsumerRecord<String, String>> dead = dltRecordsWithKey(key, TIMEOUT);
+        List<ConsumerRecord<String, String>> dead = dltRecordsWithKey(key, Await.TIMEOUT);
         assertThat(dead).hasSize(1);
         assertThat(dead.getFirst().value()).isEqualTo("{not json");
         assertThat(header(dead.getFirst(), "kafka_dlt-original-topic")).isEqualTo(COMMENT_EVENTS);
@@ -139,31 +139,13 @@ class CommentEventsConsumerIntegrationTest {
     /** A valid event whose only notification goes to a fresh user, to observe "consumed up to here". */
     private UUID sendMarker(UUID key) {
         UUID markerRecipient = UUID.randomUUID();
-        send(key, UUID.randomUUID(), "comment.added.v1", Instant.now(),
+        send(key, UUID.randomUUID(), COMMENT_ADDED, Instant.now(),
                 payload(UUID.randomUUID(), bob, markerRecipient, null, null, false));
         return markerRecipient;
     }
 
     private void send(UUID key, UUID eventId, String type, Instant occurredAt, String value) {
-        ProducerRecord<String, String> record = new ProducerRecord<>(COMMENT_EVENTS, key.toString(), value);
-        record.headers()
-                .add("ce_specversion", bytes("1.0"))
-                .add("ce_id", bytes(eventId.toString()))
-                .add("ce_type", bytes(type))
-                .add("ce_time", bytes(occurredAt.toString()))
-                .add("content-type", bytes("application/json"));
-        kafkaTemplate.send(record).join();
-    }
-
-    private static String payload(UUID commentId, UUID author, UUID postAuthor, UUID parentAuthor, UUID replyTo, boolean anonymous) {
-        return """
-                {"commentId":"%s","postId":"%s","commentAuthorId":"%s","postAuthorId":%s,
-                 "parentAuthorId":%s,"replyToUserId":%s,"authorAnonymous":%s,"someFutureField":"ignored"}
-                """.formatted(commentId, UUID.randomUUID(), author, json(postAuthor), json(parentAuthor), json(replyTo), anonymous);
-    }
-
-    private static String json(UUID value) {
-        return value == null ? "null" : "\"" + value + "\"";
+        kafkaTemplate.send(record(key, eventId, type, occurredAt, value)).join();
     }
 
     private long countFor(UUID recipient) {
@@ -174,7 +156,7 @@ class CommentEventsConsumerIntegrationTest {
     private List<ConsumerRecord<String, String>> dltRecordsWithKey(UUID key, Duration wait) {
         Properties overrides = new Properties();
         overrides.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
-        List<ConsumerRecord<String, String>> found = new java.util.ArrayList<>();
+        List<ConsumerRecord<String, String>> found = new ArrayList<>();
         try (Consumer<String, String> consumer = consumerFactory.createConsumer("dlt-check-" + UUID.randomUUID(), "test", null, overrides)) {
             consumer.subscribe(List.of(DLT));
             Instant deadline = Instant.now().plus(wait);
@@ -189,25 +171,8 @@ class CommentEventsConsumerIntegrationTest {
         return found;
     }
 
-    private static void awaitTrue(BooleanSupplier condition) {
-        Instant deadline = Instant.now().plus(TIMEOUT);
-        while (!condition.getAsBoolean()) {
-            assertThat(Instant.now()).as("condition not met within %s", TIMEOUT).isBefore(deadline);
-            try {
-                Thread.sleep(100);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-            }
-        }
-    }
-
     private static String header(ConsumerRecord<String, String> record, String name) {
         Header header = record.headers().lastHeader(name);
         return Optional.ofNullable(header).map(h -> new String(h.value(), StandardCharsets.UTF_8)).orElse(null);
-    }
-
-    private static byte[] bytes(String value) {
-        return value.getBytes(StandardCharsets.UTF_8);
     }
 }

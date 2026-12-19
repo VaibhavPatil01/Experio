@@ -48,6 +48,12 @@
 			<artifactId>spring-boot-starter-actuator</artifactId>
 		</dependency>
 
+		<!-- Real-time push: WebSocket + STOMP (spring-websocket, spring-messaging, the in-memory broker) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-websocket</artifactId>
+		</dependency>
+
 		<!-- Verifies access tokens issued by core-service (public keys from its JWKS endpoint) -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

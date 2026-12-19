@@ -1,5 +1,6 @@
 package com.experio.notification.notifications;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,10 +14,12 @@ class NotificationService {
     static final int DEFAULT_PAGE_SIZE = 20;
 
     private final NotificationRepository repository;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    NotificationService(NotificationRepository repository, Clock clock) {
+    NotificationService(NotificationRepository repository, ApplicationEventPublisher events, Clock clock) {
         this.repository = repository;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -38,15 +41,19 @@ class NotificationService {
         return repository.unreadCount(recipientId);
     }
 
+    /** The event lets the user's other open tabs update their badge too. */
     @Transactional
     void markRead(UUID notificationId, UUID recipientId) {
         if (!repository.markRead(notificationId, recipientId, clock.instant())) {
             throw new NotificationNotFoundException();
         }
+        events.publishEvent(new NotificationsRead(recipientId));
     }
 
     @Transactional
     void markAllRead(UUID recipientId) {
-        repository.markAllRead(recipientId, clock.instant());
+        if (repository.markAllRead(recipientId, clock.instant()) > 0) {
+            events.publishEvent(new NotificationsRead(recipientId));
+        }
     }
 }

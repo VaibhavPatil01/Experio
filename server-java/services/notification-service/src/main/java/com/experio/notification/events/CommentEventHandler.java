@@ -1,9 +1,11 @@
 package com.experio.notification.events;
 
 import com.experio.notification.notifications.Notification;
+import com.experio.notification.notifications.NotificationCreated;
 import com.experio.notification.notifications.NotificationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +22,9 @@ import java.util.UUID;
  *       {@code markProcessed} returns false, so nothing happens twice.</li>
  * </ul>
  * At-least-once delivery + idempotent processing = effectively exactly-once results.
+ * <p>
+ * Each inserted row also raises a {@link NotificationCreated} event; the real-time push listens to it
+ * AFTER the commit, so users are never shown a notification that was rolled back.
  */
 @Service
 class CommentEventHandler {
@@ -28,10 +33,13 @@ class CommentEventHandler {
 
     private final ProcessedEventRepository processedEvents;
     private final NotificationRepository notifications;
+    private final ApplicationEventPublisher events;
 
-    CommentEventHandler(ProcessedEventRepository processedEvents, NotificationRepository notifications) {
+    CommentEventHandler(ProcessedEventRepository processedEvents, NotificationRepository notifications,
+                        ApplicationEventPublisher events) {
         this.processedEvents = processedEvents;
         this.notifications = notifications;
+        this.events = events;
     }
 
     @Transactional
@@ -41,7 +49,11 @@ class CommentEventHandler {
             return;
         }
         List<Notification> planned = CommentNotificationPlanner.plan(eventId, occurredAt, event);
-        planned.forEach(notifications::insertIfAbsent);
+        for (Notification notification : planned) {
+            if (notifications.insertIfAbsent(notification)) {
+                events.publishEvent(new NotificationCreated(notification));
+            }
+        }
         log.debug("Event {} created {} notification(s)", eventId, planned.size());
     }
 }

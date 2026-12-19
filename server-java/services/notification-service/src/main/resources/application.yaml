@@ -57,6 +57,9 @@ experio:
     # Public keys of core-service: this service only VERIFIES tokens, it never issues them
     jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/api/v1/auth/jwks}
     issuer: experio-core
+  websocket:
+    # Comma-separated in the env var, e.g. "https://experio.vercel.app,https://*-experio.vercel.app"
+    allowed-origins: ${WS_ALLOWED_ORIGINS:http://localhost:5173}
   kafka:
     comment-events-topic: experio.comment.events
     dead-letter-topic: experio.comment.events.notification-service.dlt
