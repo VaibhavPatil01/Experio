@@ -31,7 +31,8 @@ class KafkaOutboxConfig {
     KafkaAdmin.NewTopics experioEventTopics(EventTopicsProperties topics) {
         return new KafkaAdmin.NewTopics(
                 topic(EventTopics.COMMENT_EVENTS, topics),
-                topic(EventTopics.USER_EVENTS, topics));
+                topic(EventTopics.USER_EVENTS, topics),
+                topic(EventTopics.POST_EVENTS, topics));
     }
 
     private static NewTopic topic(String name, EventTopicsProperties topics) {

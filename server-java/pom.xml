@@ -22,6 +22,7 @@
         <module>services/core-service</module>
         <module>services/notification-service</module>
         <module>services/api-gateway</module>
+        <module>services/ai-service</module>
     </modules>
 
     <properties>
@@ -29,6 +30,8 @@
         <jsoup.version>1.21.1</jsoup.version>
         <!-- Release train compatible with Spring Boot 4.0.x/4.1.x (start.spring.io bom-ranges) -->
         <spring-cloud.version>2025.1.6</spring-cloud.version>
+        <!-- Spring AI 2.0.x supports Spring Boot 4.0.x/4.1.x (start.spring.io bom-ranges) -->
+        <spring-ai.version>2.0.4</spring-ai.version>
     </properties>
 
     <!-- Versions for libraries that the Spring Boot BOM does not manage.
@@ -40,6 +43,13 @@
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
                 <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

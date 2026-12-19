@@ -12,6 +12,7 @@ public final class EventTopics {
 
     public static final String COMMENT_EVENTS = "experio.comment.events";
     public static final String USER_EVENTS = "experio.user.events";
+    public static final String POST_EVENTS = "experio.post.events";
 
     private EventTopics() {
     }
@@ -24,6 +25,7 @@ public final class EventTopics {
         return switch (aggregateType) {
             case "comment" -> COMMENT_EVENTS;
             case "user" -> USER_EVENTS;
+            case "post" -> POST_EVENTS;
             default -> throw new IllegalArgumentException("No Kafka topic for aggregate type '" + aggregateType + "'");
         };
     }

@@ -7,6 +7,7 @@ import com.experio.core.company.CompanyService;
 import com.experio.core.user.User;
 import com.experio.core.user.UserNotFoundException;
 import com.experio.core.user.UserService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,13 +24,15 @@ public class PostService {
     private final PostEngagementRepository engagementRepository;
     private final UserService userService;
     private final CompanyService companyService;
+    private final ApplicationEventPublisher events;
 
     public PostService(PostRepository postRepository, PostEngagementRepository engagementRepository,
-                       UserService userService, CompanyService companyService) {
+                       UserService userService, CompanyService companyService, ApplicationEventPublisher events) {
         this.postRepository = postRepository;
         this.engagementRepository = engagementRepository;
         this.userService = userService;
         this.companyService = companyService;
+        this.events = events;
     }
 
     @Transactional
@@ -39,7 +42,10 @@ public class PostService {
 
         Post post = new Post(author, company, request.toDetails(), request.toRoundDetails());
         // Flush now so database-generated values (score, timestamps, version) are in the response
-        return PostResponse.from(postRepository.saveAndFlush(post), actor, ViewerState.NONE);
+        Post saved = postRepository.saveAndFlush(post);
+        // Written to the outbox in this same transaction: no post without its event, no event without its post
+        events.publishEvent(new PostPublishedEvent(PostSnapshot.of(saved)));
+        return PostResponse.from(saved, actor, ViewerState.NONE);
     }
 
     /** Public read; counts a view. {@code viewer} is null for anonymous visitors. */
@@ -68,12 +74,15 @@ public class PostService {
         post.update(companyService.findOrCreate(request.company()), request.toDetails(), request.toRoundDetails());
         // Apply now: bumps @Version (and re-checks it in SQL), refreshes score and updatedAt for the response
         postRepository.flush();
+        // After the flush, so the snapshot carries the new version: consumers use it to ignore stale copies
+        events.publishEvent(new PostUpdatedEvent(PostSnapshot.of(post)));
         return PostResponse.from(post, actor, viewerStateOf(postId, actor));
     }
 
     @Transactional
     public void delete(UUID postId, CurrentUser actor) {
         postRepository.delete(loadForChange(postId, actor));
+        events.publishEvent(new PostDeletedEvent(postId));
     }
 
     private ViewerState viewerStateOf(UUID postId, CurrentUser viewer) {

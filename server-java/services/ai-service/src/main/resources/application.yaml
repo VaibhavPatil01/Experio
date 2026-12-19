@@ -1,0 +1,84 @@
+spring:
+  application:
+    name: ai-service
+  mvc:
+    apiversion:
+      use:
+        path-segment: 1
+    # RFC 9457 problem+json bodies for errors
+    problemdetails:
+      enabled: true
+
+  ai:
+    google:
+      genai:
+        embedding:
+          # Gemini Developer API key. Never commit it: set GEMINI_API_KEY in the environment.
+          # No default on purpose: without the key the app fails at startup with a clear
+          # "Could not resolve placeholder 'GEMINI_API_KEY'" instead of failing on the first event.
+          api-key: ${GEMINI_API_KEY}
+          text:
+            # 3072 dimensions, multilingual. Same model as the Node version, so its tuned
+            # similarity thresholds (0.60 - 0.75) still apply.
+            model: gemini-embedding-001
+    vectorstore:
+      qdrant:
+        host: ${QDRANT_HOST:localhost}
+        # gRPC port (the REST API is 6333)
+        port: ${QDRANT_PORT:6334}
+        api-key: ${QDRANT_API_KEY:}
+        use-tls: ${QDRANT_USE_TLS:false}
+        # A new collection, not the Node app's "interviews": both can run side by side during the migration
+        collection-name: experio_posts
+        # Creates the collection (cosine distance, size = the model's dimensions) if it is missing
+        initialize-schema: true
+    # Spring AI's own retry around each Gemini call. Kept short on purpose: the Kafka error handler
+    # retries the whole event with longer pauses, and a consumer must not block for minutes inside one
+    # call (Kafka would consider it dead and move its partitions to another instance).
+    retry:
+      max-attempts: 2
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 5s
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: ai-service
+    consumer:
+      # Its own group: ai-service receives every post event, independently of other consumers
+      group-id: ai-service
+      # A brand-new group starts from the oldest retained event, so the index is filled from history
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # Each record may take a few seconds (one Gemini call), so fetch fewer at a time: a poll's whole
+      # batch must be processed within max.poll.interval.ms (5 minutes by default)
+      max-poll-records: 50
+      properties:
+        "[allow.auto.create.topics]": false
+    listener:
+      ack-mode: record
+      concurrency: 3
+      missing-topics-fatal: false
+    # Only used to publish failed records to the dead-letter topic
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    admin:
+      operation-timeout: 10s
+
+server:
+  port: ${SERVER_PORT:8083}
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+experio:
+  kafka:
+    post-events-topic: experio.post.events
+    dead-letter-topic: experio.post.events.ai-service.dlt
+    replication-factor: ${KAFKA_REPLICATION_FACTOR:1}
