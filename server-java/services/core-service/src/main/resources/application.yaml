@@ -66,6 +66,12 @@ spring:
 
 server:
   port: ${SERVER_PORT:8081}
+  # Behind the API gateway: Tomcat's RemoteIpValve applies X-Forwarded-For/Proto/Host/Port, so links
+  # built from the request (e.g. the Location header of a new post) point at the gateway's public
+  # address, not at this service's internal one. The valve only trusts these headers when the direct
+  # caller is on an internal network (10/8, 172.16/12, 192.168/16, loopback - the gateway); from
+  # anyone else they are ignored, so clients cannot spoof them.
+  forward-headers-strategy: native
 
 management:
   endpoint:

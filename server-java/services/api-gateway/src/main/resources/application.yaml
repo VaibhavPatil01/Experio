@@ -1,0 +1,107 @@
+spring:
+  application:
+    name: api-gateway
+
+  data:
+    redis:
+      # Locally the compose container; in production the existing Redis Cloud database (rediss://...)
+      url: ${REDIS_URL:redis://localhost:6379}
+      # Fail fast. The rate limiter lets requests through when Redis errors, but with Lettuce's default
+      # 60 s command timeout a hanging Redis would first hold every request for a whole minute.
+      timeout: 500ms
+      connect-timeout: 1s
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # Proxies (by IP regex) whose X-Forwarded-* headers are believed. From anyone else, incoming
+          # X-Forwarded-* headers are dropped and rewritten from the real connection. In production:
+          # the ingress/load balancer in front of the gateway.
+          trusted-proxies: ${TRUSTED_PROXIES:127\.0\.0\.1|0:0:0:0:0:0:0:1}
+
+          httpclient:
+            connect-timeout: 2000   # ms; a service that is down fails fast instead of hanging
+            response-timeout: 30s   # then 504 Gateway Timeout (not applied to WebSocket traffic)
+
+          # CORS in ONE place. The services send no CORS headers themselves (two layers adding
+          # Access-Control-Allow-Origin would make the browser reject the response).
+          globalcors:
+            # Also answer preflights for paths that match no route
+            add-to-simple-url-handler-mapping: true
+            cors-configurations:
+              "[/**]":
+                allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+                allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+                allowed-headers: Authorization,Content-Type,If-Match,If-None-Match
+                # Without this, browser JavaScript cannot READ these response headers: the frontend
+                # needs ETag for If-Match (optimistic locking) and Location after a create
+                exposed-headers: ETag,Location,X-RateLimit-Remaining
+                # The refresh token is an httpOnly cookie
+                allow-credentials: true
+                # Browsers cache the preflight for an hour instead of sending OPTIONS before every call
+                max-age: 3600
+
+          # WebSocket handshakes have their own origin check (CORS does not cover them): by default only
+          # same-origin is accepted, which would reject the frontend. Same list as CORS above.
+          websocket:
+            allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+
+          # Most specific first (lowest order wins)
+          routes:
+            # Login and registration: what bots hammer (credential stuffing, sign-up spam, email
+            # bombing via resend). 20 requests at once, then 1 more every 3 s (= 20/min) per IP.
+            - id: core-auth
+              uri: ${experio.services.core-url}
+              order: 0
+              predicates:
+                - Path=/api/*/auth/login,/api/*/auth/register,/api/*/auth/resend-verification,/api/*/auth/verify-email
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@clientIpKeyResolver}"
+                    redis-rate-limiter.replenishRate: 1
+                    redis-rate-limiter.burstCapacity: 60
+                    redis-rate-limiter.requestedTokens: 3
+
+            # REST and the WebSocket handshake: an http:// route also proxies WebSocket upgrades
+            - id: notification-service
+              uri: ${experio.services.notification-url}
+              order: 1
+              predicates:
+                - Path=/api/*/notifications/**,/ws/notifications
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@clientIpKeyResolver}"
+                    redis-rate-limiter.replenishRate: 50
+                    redis-rate-limiter.burstCapacity: 100
+
+            # Everything else under /api (posts, comments, profiles, refresh, logout, JWKS)
+            - id: core-service
+              uri: ${experio.services.core-url}
+              order: 2
+              predicates:
+                - Path=/api/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@clientIpKeyResolver}"
+                    redis-rate-limiter.replenishRate: 50
+                    redis-rate-limiter.burstCapacity: 100
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  health:
+    # Redis being down does not make the gateway unhealthy: rate limiting fails open, requests still
+    # flow. Reporting DOWN would only make Kubernetes restart a gateway that works.
+    redis:
+      enabled: false
+
+experio:
+  services:
+    # Internal addresses; in Kubernetes these become service names (http://core-service:8081)
+    core-url: ${CORE_SERVICE_URL:http://localhost:8081}
+    notification-url: ${NOTIFICATION_SERVICE_URL:http://localhost:8082}

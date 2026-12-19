@@ -21,17 +21,28 @@
     <modules>
         <module>services/core-service</module>
         <module>services/notification-service</module>
+        <module>services/api-gateway</module>
     </modules>
 
     <properties>
         <java.version>21</java.version>
         <jsoup.version>1.21.1</jsoup.version>
+        <!-- Release train compatible with Spring Boot 4.0.x/4.1.x (start.spring.io bom-ranges) -->
+        <spring-cloud.version>2025.1.6</spring-cloud.version>
     </properties>
 
     <!-- Versions for libraries that the Spring Boot BOM does not manage.
          Declaring them here keeps every service on the same version. -->
     <dependencyManagement>
         <dependencies>
+            <!-- Only manages versions; a service gets Spring Cloud only if it declares a starter -->
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.jsoup</groupId>
                 <artifactId>jsoup</artifactId>

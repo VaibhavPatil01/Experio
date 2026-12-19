@@ -39,6 +39,24 @@ services:
         limits:
           memory: 64M
 
+  # Rate-limiter state for the API gateway (production uses the existing Redis Cloud database).
+  # Pure scratch data: no snapshots, no append-only file.
+  redis:
+    image: redis:8.2-alpine
+    container_name: experio-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "48mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
   # Single-node Kafka in KRaft mode: the node is both broker and controller (no ZooKeeper).
   # The JVM image (not kafka-native) because it ships the CLI tools, e.g.:
   #   docker exec -it experio-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
