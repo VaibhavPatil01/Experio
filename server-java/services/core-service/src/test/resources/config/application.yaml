@@ -4,3 +4,6 @@ experio:
   jwt:
     private-key-location: classpath:test-keys/jwt-private.pem
     public-key-location: classpath:test-keys/jwt-public.pem
+  # No background jobs in tests: they would race with assertions. Tests call the job logic directly.
+  scheduling:
+    enabled: false

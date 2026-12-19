@@ -28,6 +28,13 @@ spring:
       "[mail.smtp.timeout]": 5000
       "[mail.smtp.writetimeout]": 5000
 
+  task:
+    scheduling:
+      shutdown:
+        # On shutdown, let a running relay batch finish (and commit) instead of killing it midway
+        await-termination: true
+        await-termination-period: 10s
+
 server:
   port: ${SERVER_PORT:8081}
 
@@ -59,6 +66,16 @@ experio:
     key-id: ${JWT_KEY_ID:dev-key-1}
     private-key-location: ${JWT_PRIVATE_KEY_LOCATION:file:${user.home}/.experio/keys/jwt-private.pem}
     public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:${user.home}/.experio/keys/jwt-public.pem}
+
+  outbox:
+    poll-interval: 1s
+    batch-size: 100
+    # 1s, 2s, 4s ... capped at 5m: 20 attempts cover roughly an hour of broker outage before parking
+    max-attempts: 20
+    initial-backoff: 1s
+    max-backoff: 5m
+    retention: 7d
+    cleanup-cron: "0 30 3 * * *"
 
 
 #logging:

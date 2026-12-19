@@ -116,6 +116,12 @@ class CommentApiIntegrationTest {
         assertThat(event.postAuthorId()).isEqualTo(postAuthor.getId());
         assertThat(event.commentAuthorId()).isEqualTo(bob.getId());
         assertThat(event.parentAuthorId()).isEqualTo(alice.getId());
+
+        // ...and the same event was stored in the outbox, in the comment's transaction
+        assertThat(jdbc.queryForObject(
+                "SELECT payload ->> 'parentAuthorId' FROM outbox_events WHERE event_type = 'comment.added.v1' AND aggregate_id = ?",
+                String.class, UUID.fromString(reply)))
+                .isEqualTo(alice.getId().toString());
     }
 
     @Test
