@@ -8,6 +8,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -34,6 +35,9 @@ class RegistrationFlowIntegrationTest {
     @Autowired
     private TransactionTemplate transactionTemplate;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     @MockitoBean
     private JavaMailSender mailSender;
 
@@ -51,6 +55,8 @@ class RegistrationFlowIntegrationTest {
         String token = mail.getText().replaceAll("(?s).*token=([A-Za-z0-9_-]+).*", "$1");
         User owner = userTokenService.consume(token, TokenPurpose.EMAIL_VERIFICATION);
         assertThat(owner.getId()).isEqualTo(user.getId());
+
+        assertThat(profileCount("flow-ok@example.com")).isEqualTo(1);
     }
 
     @Test
@@ -62,5 +68,12 @@ class RegistrationFlowIntegrationTest {
 
         verify(mailSender, never()).send(any(SimpleMailMessage.class));
         assertThat(userRepository.existsByEmail("flow-rollback@example.com")).isFalse();
+        assertThat(profileCount("flow-rollback@example.com")).isZero();
+    }
+
+    private int profileCount(String email) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM user_profiles p JOIN users u ON u.id = p.user_id WHERE u.email = ?
+                """, Integer.class, email);
     }
 }

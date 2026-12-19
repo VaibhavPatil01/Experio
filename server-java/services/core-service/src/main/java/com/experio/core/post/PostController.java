@@ -1,9 +1,8 @@
 package com.experio.core.post;
 
-import com.experio.core.common.error.PreconditionRequiredException;
-import com.experio.core.common.error.StaleVersionException;
 import com.experio.core.common.pagination.CursorPage;
 import com.experio.core.common.security.CurrentUser;
+import com.experio.core.common.web.ETags;
 import com.experio.core.post.feed.PostFeedQuery;
 import com.experio.core.post.feed.PostFeedService;
 import com.experio.core.post.feed.PostSummary;
@@ -68,7 +67,7 @@ class PostController {
                                         @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
                                         @AuthenticationPrincipal Jwt jwt,
                                         @Valid @RequestBody PostRequest request) {
-        PostResponse updated = postService.update(id, CurrentUser.from(jwt), parseIfMatch(ifMatch), request);
+        PostResponse updated = postService.update(id, CurrentUser.from(jwt), ETags.parseIfMatch(ifMatch), request);
         return ResponseEntity.ok().eTag(etag(updated)).body(updated);
     }
 
@@ -79,23 +78,6 @@ class PostController {
     }
 
     private static String etag(PostResponse post) {
-        return "\"" + post.version() + "\"";
-    }
-
-    /** Accepts {@code "3"} or the weak form {@code W/"3"}. */
-    private static long parseIfMatch(String ifMatch) {
-        if (ifMatch == null || ifMatch.isBlank()) {
-            throw new PreconditionRequiredException();
-        }
-        String value = ifMatch.trim();
-        if (value.startsWith("W/")) {
-            value = value.substring(2);
-        }
-        value = value.replace("\"", "");
-        try {
-            return Long.parseLong(value);
-        } catch (NumberFormatException e) {
-            throw new StaleVersionException("Unparseable If-Match header: " + ifMatch);
-        }
+        return ETags.of(post.version());
     }
 }

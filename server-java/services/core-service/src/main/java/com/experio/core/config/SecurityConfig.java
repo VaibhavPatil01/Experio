@@ -40,6 +40,9 @@ public class SecurityConfig {
                         // Reading posts is public; a valid token (if sent) still identifies the viewer
                         .requestMatchers(HttpMethod.GET, "/api/*/posts/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/*/comments/**").permitAll()
+                        // Rules are checked in order: "me" must be claimed before the public "*" pattern
+                        .requestMatchers("/api/*/users/me/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/*/users/*/profile").permitAll()
                         .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated()

@@ -67,6 +67,11 @@ public class User {
         }
     }
 
+    /** @param displayName already validated: trimmed, not blank, at most 100 characters */
+    public void rename(String displayName) {
+        this.displayName = displayName;
+    }
+
     static String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }
