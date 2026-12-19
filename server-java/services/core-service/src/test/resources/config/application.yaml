@@ -7,3 +7,6 @@ experio:
   # No background jobs in tests: they would race with assertions. Tests call the job logic directly.
   scheduling:
     enabled: false
+  # Most tests run without a broker; KafkaOutboxIntegrationTest switches this to kafka (with a Kafka container)
+  outbox:
+    transport: log

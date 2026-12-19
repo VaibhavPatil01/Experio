@@ -140,6 +140,19 @@
 			<scope>test</scope>
 		</dependency>
 
+		<!-- Kafka: the outbox relay publishes integration events to Kafka topics -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-kafka</artifactId>
+		</dependency>
+		<!-- Not spring-boot-starter-kafka-test: its embedded broker drags Jackson 2 onto the test classpath.
+		     Tests use a real broker from Testcontainers instead. -->
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-kafka</artifactId>
+			<scope>test</scope>
+		</dependency>
+
 	</dependencies>
 
 	<build>

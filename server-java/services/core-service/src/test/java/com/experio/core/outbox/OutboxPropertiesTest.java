@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OutboxPropertiesTest {
 
     private final OutboxProperties properties = new OutboxProperties(
-            Duration.ofSeconds(1), 100, 20, Duration.ofSeconds(1), Duration.ofMinutes(5), Duration.ofDays(7), "0 0 * * * *");
+            OutboxTransport.LOG, Duration.ofSeconds(35), Duration.ofSeconds(1), 100, 20, Duration.ofSeconds(1), Duration.ofMinutes(5), Duration.ofDays(7), "0 0 * * * *");
 
     @Test
     void backoff_doublesWithEveryFailure() {

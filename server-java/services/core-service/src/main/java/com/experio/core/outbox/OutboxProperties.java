@@ -10,6 +10,8 @@ import org.springframework.validation.annotation.Validated;
 import java.time.Duration;
 
 /**
+ * @param transport      where events go: {@code kafka} or {@code log}
+ * @param sendTimeout    how long the relay waits for the broker's acknowledgement of one message
  * @param pollInterval   pause between two relay runs (used by {@code @Scheduled}, kept here for validation)
  * @param batchSize      events claimed per run
  * @param maxAttempts    failed sends before an event is parked (dead_at)
@@ -21,6 +23,8 @@ import java.time.Duration;
 @Validated
 @ConfigurationProperties(prefix = "experio.outbox")
 public record OutboxProperties(
+        @NotNull OutboxTransport transport,
+        @NotNull Duration sendTimeout,
         @NotNull Duration pollInterval,
         @Min(1) @Max(1000) int batchSize,
         @Min(1) int maxAttempts,

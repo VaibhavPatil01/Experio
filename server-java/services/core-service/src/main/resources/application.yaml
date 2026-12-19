@@ -15,6 +15,11 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      # JSONB columns are (de)serialized with Jackson 3, always. Without this, Hibernate picks a mapper
+      # by classpath scanning and PREFERS Jackson 2 when any library drags it in, which silently changes
+      # how stored JSON is read and written (e.g. YearMonth stops working).
+      "[hibernate.type.json_format_mapper]": org.hibernate.type.format.jackson.Jackson3JsonFormatMapper
 
   mail:
     host: ${MAIL_HOST:localhost}
@@ -27,6 +32,30 @@ spring:
       "[mail.smtp.connectiontimeout]": 5000
       "[mail.smtp.timeout]": 5000
       "[mail.smtp.writetimeout]": 5000
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: core-service
+    producer:
+      # The event is "sent" only when all in-sync replicas have it (no loss if the leader dies right after)
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      compression-type: lz4
+      properties:
+        # Broker drops duplicates caused by the producer's own retries (sequence numbers per partition)
+        "[enable.idempotence]": true
+        # Total time Kafka may spend retrying one send before reporting failure
+        "[delivery.timeout.ms]": 30000
+        "[request.timeout.ms]": 10000
+        # send() blocks this long for metadata when the broker is unreachable (default 60s would hold
+        # the relay's row locks for a minute)
+        "[max.block.ms]": 5000
+        # Wait up to 5 ms to group messages into one batch (throughput) - invisible to users
+        "[linger.ms]": 5
+    admin:
+      # Startup must not hang long when Kafka is down: the app keeps serving, the outbox just waits
+      operation-timeout: 10s
 
   task:
     scheduling:
@@ -68,6 +97,10 @@ experio:
     public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:${user.home}/.experio/keys/jwt-public.pem}
 
   outbox:
+    # kafka | log  (log = no broker, events are only logged)
+    transport: ${OUTBOX_TRANSPORT:kafka}
+    # A bit longer than delivery.timeout.ms, so Kafka's own retry loop gives up first
+    send-timeout: 35s
     poll-interval: 1s
     batch-size: 100
     # 1s, 2s, 4s ... capped at 5m: 20 attempts cover roughly an hour of broker outage before parking
@@ -76,6 +109,12 @@ experio:
     max-backoff: 5m
     retention: 7d
     cleanup-cron: "0 30 3 * * *"
+
+  kafka:
+    topics:
+      partitions: 3
+      replication-factor: ${KAFKA_REPLICATION_FACTOR:1}   # 1 for the single local broker, 3 in production
+      retention: 7d
 
 
 #logging:

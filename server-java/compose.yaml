@@ -35,5 +35,46 @@ services:
         limits:
           memory: 64M
 
+  # Single-node Kafka in KRaft mode: the node is both broker and controller (no ZooKeeper).
+  # The JVM image (not kafka-native) because it ships the CLI tools, e.g.:
+  #   docker exec -it experio-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+  #   docker exec -it experio-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+  #       --topic experio.comment.events --from-beginning --property print.key=true --property print.headers=true
+  kafka:
+    image: apache/kafka:4.2.2
+    container_name: experio-kafka
+    ports:
+      - "9092:9092"   # the app connects here from the host
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      # One broker => internal topics cannot have more than one replica
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Topics are created by the services on purpose (partitions, retention), never by a typo
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx256m"   # small heap for an 8 GB laptop
+      KAFKA_LOG_DIRS: /var/lib/kafka/data      # on the named volume, so topics survive a restart
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
 volumes:
   postgres-data:
+  kafka-data:
