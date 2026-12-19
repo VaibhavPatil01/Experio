@@ -66,4 +66,17 @@ class UserRepositoryTest {
         assertThatThrownBy(() -> userRepository.saveAndFlush(new User("dup@example.com", "Second")))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
+
+    @Test
+    void equals_treatsALazyProxyAndTheLoadedEntityOfTheSameRowAsEqual() {
+        User saved = userRepository.saveAndFlush(new User("proxy@example.com", "Proxy"));
+        entityManager.clear();
+
+        User proxy = userRepository.getReferenceById(saved.getId()); // uninitialized Hibernate proxy
+        entityManager.clear();
+        User loaded = userRepository.findById(saved.getId()).orElseThrow();
+
+        // equals() must read other.getId(): a proxy's own fields are never populated
+        assertThat(loaded).isNotSameAs(proxy).isEqualTo(proxy);
+    }
 }

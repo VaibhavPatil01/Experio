@@ -26,7 +26,11 @@ public enum ErrorCode {
     PRECONDITION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "Precondition required",
             "Send the current version in the If-Match header (use the ETag returned by GET)."),
     INVALID_CURSOR(HttpStatus.BAD_REQUEST, "Invalid cursor",
-            "The pagination cursor is invalid or was created for a different sort order.");
+            "The pagination cursor is invalid or was created for a different sort order."),
+    COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "Comment not found", "Comment not found."),
+    COMMENT_FORBIDDEN(HttpStatus.FORBIDDEN, "Not allowed", "You are not allowed to change this comment."),
+    INVALID_PARENT_COMMENT(HttpStatus.BAD_REQUEST, "Invalid parent comment",
+            "The comment you are replying to does not belong to this post.");
 
     private final HttpStatus status;
     private final String title;
