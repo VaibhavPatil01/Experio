@@ -16,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.qdrant.QdrantVectorStore;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -52,6 +53,8 @@ public class VectorIndex {
 
     public static final String FINGERPRINT = "fingerprint";
     public static final String VERSION = "version";
+    /** Where Spring AI's Qdrant store keeps the embedded text of a point. */
+    public static final String TEXT = QdrantVectorStore.DEFAULT_CONTENT_FIELD_NAME;
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
@@ -114,7 +117,15 @@ public class VectorIndex {
         return points.stream().findFirst().map(point -> dense(point.getVectors().getVector()));
     }
 
-    /** The closest points to {@code vector}, best first, with their payload. */
+    /** The text that was embedded for an entity, if it is indexed. */
+    public Optional<String> textOf(UUID id) {
+        return payload(id, List.of(TEXT))
+                .map(payload -> payload.get(TEXT))
+                .filter(Value::hasStringValue)
+                .map(Value::getStringValue);
+    }
+
+    /** The closest points to {@code vector}, best first, with their payload (including {@link #TEXT}). */
     public List<ScoredPoint> nearest(List<Float> vector, Filter filter, int limit, float minScore) {
         return await(qdrant.queryAsync(QueryPoints.newBuilder()
                 .setCollectionName(collection)

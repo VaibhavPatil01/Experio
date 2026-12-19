@@ -9,9 +9,32 @@ spring:
     problemdetails:
       enabled: true
 
+  # Own database (database per service); same local Postgres server, different database and user
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/experio_ai}
+    username: ${DB_USERNAME:experio_ai}
+    password: ${DB_PASSWORD:experio_dev}
+
+  data:
+    redis:
+      # Locally the compose container; in production the existing Redis Cloud database (rediss://...)
+      url: ${REDIS_URL:redis://localhost:6379}
+      # Fail fast: a hanging Redis must not hold a chat request for Lettuce's default 60 s
+      timeout: 500ms
+      connect-timeout: 1s
+
   ai:
     google:
       genai:
+        # Connection for the chat model (the embedding model has its own, below). Same key.
+        api-key: ${GEMINI_API_KEY}
+        chat:
+          # Same fast model as the Node app (GEMINI_FAST_MODEL there)
+          model: ${GEMINI_CHAT_MODEL:gemini-3.5-flash-lite}
+          # Factual answers grounded in sources: little creativity wanted
+          temperature: 0.4
+          # Hard cap on the answer length (and on the cost of one answer)
+          max-output-tokens: 2048
         embedding:
           # Gemini Developer API key. Never commit it: set GEMINI_API_KEY in the environment.
           # No default on purpose: without the key the app fails at startup with a clear
@@ -74,6 +97,11 @@ management:
   endpoint:
     health:
       show-details: always
+  health:
+    # Redis only backs the chat quota. Search, recommendations and indexing work without it, so a Redis
+    # outage must not mark the whole service DOWN (chat answers 503 on its own; see AiQuota).
+    redis:
+      enabled: false
 
 experio:
   jwt:
@@ -97,3 +125,24 @@ experio:
       match-floor: 0.60
       match-ceiling: 0.75
       query-cache-size: 500
+    chat:
+      # Retrieval: at most this many posts, only if at least this similar (stricter than search: a
+      # loosely related source invites the model to cite something that does not support its answer)
+      sources: 5
+      source-min-similarity: 0.65
+      # Upper bound for all source texts together (~5,000 tokens); lower-ranked sources are dropped first
+      sources-max-chars: 20000
+      # Short-term memory: the latest messages not covered by the summary, sent word for word
+      history-messages: 10
+      # Long-term memory: once this many messages are not yet summarized, fold the older ones into the
+      # session summary, keeping the newest summary-keep-recent of them word for word
+      summary-trigger: 16
+      summary-keep-recent: 6
+      # Gemini must produce the next piece of the answer within this time, else the answer fails
+      stream-idle-timeout: 30s
+      # Absolute limit for one streamed answer (the SSE connection is closed after it)
+      stream-timeout: 3m
+    quota:
+      # Answers per user and UTC day (the Node app allowed 2 for its public demo). Protects the Gemini bill.
+      daily-limits:
+        chat: ${AI_CHAT_DAILY_LIMIT:20}

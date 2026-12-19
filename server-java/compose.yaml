@@ -17,6 +17,7 @@ services:
       # Database per service: one server locally, but each service gets its own database and role.
       # Init scripts run only when the data volume is empty; on an existing volume run them once by hand:
       #   docker exec -i experio-postgres psql -U experio -d experio_core < infra/postgres/init/10-notification-service.sql
+      #   docker exec -i experio-postgres psql -U experio -d experio_core < infra/postgres/init/20-ai-service.sql
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U experio -d experio_core"]
@@ -39,8 +40,8 @@ services:
         limits:
           memory: 64M
 
-  # Rate-limiter state for the API gateway (production uses the existing Redis Cloud database).
-  # Pure scratch data: no snapshots, no append-only file.
+  # Rate-limiter state for the API gateway and daily AI quotas of ai-service (production uses the
+  # existing Redis Cloud database). Short-lived counters only: no snapshots, no append-only file.
   redis:
     image: redis:8.2-alpine
     container_name: experio-redis

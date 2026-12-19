@@ -39,4 +39,12 @@ public class UserIndex {
     public Optional<List<Float>> vectorOf(UUID userId) {
         return vectors.vectorOf(userId);
     }
+
+    /**
+     * The profile as text (skills, roles, experience...), as it was embedded. The chat uses it to
+     * personalize answers, without asking core-service: the copy here is kept up to date by events.
+     */
+    public Optional<String> profileText(UUID userId) {
+        return vectors.textOf(userId);
+    }
 }

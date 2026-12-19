@@ -10,22 +10,30 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Full application against real Qdrant and Kafka. Every class using it shares one cached Spring
- * context (and one set of containers), because the configuration is identical.
+ * Full application against real Qdrant, Kafka, PostgreSQL and Redis. Every class using it shares one
+ * cached Spring context (and one set of containers), because the configuration is identical.
  * <p>
- * Gemini is switched off ({@code spring.ai.model.embedding.text=none}) and replaced by
- * {@link FakeEmbeddingModel}. The API key is a dummy: Spring AI's connection bean still needs one to
- * start, but no request is ever sent with it.
+ * Gemini is switched off ({@code spring.ai.model.*=none}) and replaced by {@link FakeEmbeddingModel}
+ * and {@link FakeChatModel}. The API keys are dummies: Spring AI's embedding connection bean still
+ * needs one to start, but no request is ever sent with it.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(properties = {
         "spring.ai.model.embedding.text=none",
+        "spring.ai.model.chat=none",
         "spring.ai.google.genai.embedding.api-key=test-key-never-used",
+        "spring.ai.google.genai.api-key=test-key-never-used",
         // The production thresholds are tuned for Gemini; the fake's bag-of-words scores are lower
         "experio.ai.search.search-min-similarity=0.2",
         "experio.ai.search.match-floor=0.0",
-        "experio.ai.search.match-ceiling=0.5"
+        "experio.ai.search.match-ceiling=0.5",
+        "experio.ai.chat.source-min-similarity=0.2",
+        // Small numbers, so tests reach the limits quickly
+        "experio.ai.chat.summary-trigger=6",
+        "experio.ai.chat.summary-keep-recent=2",
+        "experio.ai.chat.stream-idle-timeout=2s",
+        "experio.ai.quota.daily-limits.chat=5"
 })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)

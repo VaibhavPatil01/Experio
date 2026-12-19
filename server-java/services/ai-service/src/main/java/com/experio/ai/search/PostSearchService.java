@@ -67,6 +67,18 @@ public class PostSearchService {
                 .orElseGet(Recommendations::needsProfile);
     }
 
+    /**
+     * The "R" of RAG: the posts most relevant to a chat question, with their full text, best first.
+     * Same embedding (and cache) as {@link #search}, but a stricter threshold chosen by the caller.
+     */
+    public List<RetrievedPost> retrieve(String question, int limit, float minSimilarity) {
+        List<Float> vector = queryCache.get(question, this::embed);
+        return posts.nearest(vector, Filter.getDefaultInstance(), limit, minSimilarity).stream()
+                .map(RetrievedPost::from)
+                .filter(post -> post.text() != null)
+                .toList();
+    }
+
     private List<PostMatch> find(List<Float> vector, Filter filter, int limit, float minSimilarity) {
         return posts.nearest(vector, filter, limit, minSimilarity).stream()
                 .map(point -> PostMatch.from(point, properties))
