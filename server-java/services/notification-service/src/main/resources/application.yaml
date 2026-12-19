@@ -1,0 +1,63 @@
+spring:
+  application:
+    name: notification-service
+  mvc:
+    apiversion:
+      use:
+        path-segment: 1
+    # RFC 9457 problem+json bodies for errors
+    problemdetails:
+      enabled: true
+
+  # Own database (database per service); same local Postgres server, different database and user
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/experio_notification}
+    username: ${DB_USERNAME:experio_notification}
+    password: ${DB_PASSWORD:experio_dev}
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: notification-service
+    consumer:
+      # All instances of this service share one group: each partition is read by exactly one of them
+      group-id: notification-service
+      # A brand-new group starts from the oldest retained event instead of skipping what it missed
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # Values are read as plain strings and parsed in code: a malformed payload becomes a normal
+      # exception that the error handler can send to the dead-letter topic
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        "[allow.auto.create.topics]": false
+    listener:
+      # Commit the offset after each record, once the listener (and its DB transaction) succeeded
+      ack-mode: record
+      # One consumer thread per partition of experio.comment.events
+      concurrency: 3
+      # Start even if core-service has not created the topic yet
+      missing-topics-fatal: false
+    # Only used to publish failed records to the dead-letter topic
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    admin:
+      operation-timeout: 10s
+
+server:
+  port: ${SERVER_PORT:8082}
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+experio:
+  jwt:
+    # Public keys of core-service: this service only VERIFIES tokens, it never issues them
+    jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/api/v1/auth/jwks}
+    issuer: experio-core
+  kafka:
+    comment-events-topic: experio.comment.events
+    dead-letter-topic: experio.comment.events.notification-service.dlt
+    replication-factor: ${KAFKA_REPLICATION_FACTOR:1}

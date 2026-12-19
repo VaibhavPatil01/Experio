@@ -28,7 +28,9 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -251,7 +253,7 @@ class CommentApiIntegrationTest {
     void onAnonymousPosts_thePostAuthorsCommentsStayAnonymous() throws Exception {
         Post anonymousPost = newPost(true);
         String ownComment = comment(postAuthor, anonymousPost, "Author here", null);
-        comment(alice, anonymousPost, "Thanks!", ownComment);
+        String aliceReply = comment(alice, anonymousPost, "Thanks!", ownComment);
 
         mockMvc.perform(get(commentsPath(anonymousPost)).with(as(bob)))
                 .andExpect(jsonPath("$.items[0].author.id").value(nullValue()))
@@ -260,6 +262,13 @@ class CommentApiIntegrationTest {
 
         mockMvc.perform(get(commentsPath(anonymousPost)).with(as(postAuthor)))
                 .andExpect(jsonPath("$.items[0].author.displayName").value("PostAuthor"));
+
+        // The event tells consumers (notifications) to keep the author hidden too, and only for that comment
+        Map<UUID, Boolean> anonymousByComment = applicationEvents.stream(CommentAddedEvent.class)
+                .collect(Collectors.toMap(CommentAddedEvent::commentId, CommentAddedEvent::authorAnonymous));
+        assertThat(anonymousByComment)
+                .containsEntry(UUID.fromString(ownComment), true)
+                .containsEntry(UUID.fromString(aliceReply), false);
     }
 
     @Test

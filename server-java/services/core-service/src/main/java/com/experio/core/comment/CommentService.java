@@ -86,7 +86,9 @@ public class CommentService {
                 post.getAuthor() == null ? null : post.getAuthor().getId(),
                 comment.getParent() == null || comment.getParent().getAuthor() == null
                         ? null : comment.getParent().getAuthor().getId(),
-                comment.getReplyToUser() == null ? null : comment.getReplyToUser().getId()));
+                comment.getReplyToUser() == null ? null : comment.getReplyToUser().getId(),
+                // Same rule as the comment list: the post author stays anonymous on their anonymous post
+                post.isAnonymous() && post.isAuthoredBy(author.getId())));
 
         return view(comment.getId(), actor);
     }
