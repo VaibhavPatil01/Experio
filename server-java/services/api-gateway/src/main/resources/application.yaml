@@ -64,6 +64,23 @@ spring:
                     redis-rate-limiter.burstCapacity: 60
                     redis-rate-limiter.requestedTokens: 3
 
+            # Account deletion asks for the password, so with a stolen access token it could be used to
+            # guess the password. 5 attempts at once, then 1 more every 30 s per IP. Only DELETE: GET
+            # /users/me runs on every page load and stays on the normal core-service route.
+            - id: core-account-deletion
+              uri: ${experio.services.core-url}
+              order: 0
+              predicates:
+                - Path=/api/*/users/me
+                - Method=DELETE
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@clientIpKeyResolver}"
+                    redis-rate-limiter.replenishRate: 1
+                    redis-rate-limiter.burstCapacity: 150
+                    redis-rate-limiter.requestedTokens: 30
+
             # REST and the WebSocket handshake: an http:// route also proxies WebSocket upgrades
             - id: notification-service
               uri: ${experio.services.notification-url}

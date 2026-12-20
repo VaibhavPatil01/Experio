@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 
 @Component
-class RefreshTokenCookies {
+public class RefreshTokenCookies {
 
     static final String NAME = "experio_refresh";
     static final String PATH = "/api/v1/auth";
@@ -21,7 +21,7 @@ class RefreshTokenCookies {
         return base(token.rawValue()).maxAge(authProperties.refreshTokenTtl()).build();
     }
 
-    ResponseCookie clear() {
+    public ResponseCookie clear() {
         return base("").maxAge(Duration.ZERO).build();
     }
 

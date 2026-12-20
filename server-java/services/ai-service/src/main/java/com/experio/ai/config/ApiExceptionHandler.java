@@ -1,5 +1,6 @@
 package com.experio.ai.config;
 
+import com.experio.ai.privacy.AccountDeletedException;
 import com.experio.ai.quota.QuotaExceededException;
 import com.experio.ai.search.AiUnavailableException;
 import com.experio.ai.vector.VectorStoreUnavailableException;
@@ -55,6 +56,20 @@ class ApiExceptionHandler {
         long seconds = Math.max(1, Duration.between(clock.instant(), e.resetsAt()).toSeconds());
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds))
+                .body(problem);
+    }
+
+    /**
+     * 401 like an expired token (with the RFC 6750 header): the client tries to refresh the session,
+     * which core-service refuses for a deleted account, and logs out.
+     */
+    @ExceptionHandler(AccountDeletedException.class)
+    ResponseEntity<ProblemDetail> accountDeleted() {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "This account has been deleted.");
+        problem.setTitle("Account deleted");
+        problem.setProperty("code", "ACCOUNT_DELETED");
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\", error_description=\"The account was deleted\"")
                 .body(problem);
     }
 }

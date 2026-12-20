@@ -1,5 +1,6 @@
 package com.experio.ai.resume;
 
+import com.experio.ai.privacy.DeletedUsers;
 import com.experio.ai.quota.AiFeature;
 import com.experio.ai.quota.AiQuota;
 import com.experio.ai.quota.QuotaReservation;
@@ -33,14 +34,16 @@ class ResumeAnalysisService {
     private final ResumeTextExtractor extractor;
     private final AiQuota quota;
     private final ResumeProperties properties;
+    private final DeletedUsers deletedUsers;
     private final Clock clock;
 
     ResumeAnalysisService(ResumeAnalysisRepository repository, ResumeTextExtractor extractor, AiQuota quota,
-                          ResumeProperties properties, Clock clock) {
+                          ResumeProperties properties, DeletedUsers deletedUsers, Clock clock) {
         this.repository = repository;
         this.extractor = extractor;
         this.quota = quota;
         this.properties = properties;
+        this.deletedUsers = deletedUsers;
         this.clock = clock;
     }
 
@@ -75,6 +78,7 @@ class ResumeAnalysisService {
     }
 
     private Submission start(UUID userId, String fileName, String resumeSha256, String resumeText, Target target) {
+        deletedUsers.requireActive(userId); // an erased account must not start collecting data again
         String fingerprint = fingerprint(resumeSha256, target);
         Instant now = clock.instant();
         var reusable = repository.findReusable(userId, fingerprint, now.minus(properties.reuseWindow()));

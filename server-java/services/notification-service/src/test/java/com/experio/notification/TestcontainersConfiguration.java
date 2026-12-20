@@ -15,6 +15,7 @@ public class TestcontainersConfiguration {
 
     public static final String COMMENT_EVENTS = "experio.comment.events";
     public static final String AI_EVENTS = "experio.ai.events";
+    public static final String USER_EVENTS = "experio.user.events";
 
     @Bean
     @ServiceConnection
@@ -38,5 +39,11 @@ public class TestcontainersConfiguration {
     @Bean
     NewTopic aiEventsTopic() {
         return TopicBuilder.name(AI_EVENTS).partitions(3).replicas(1).build();
+    }
+
+    /** Created by core-service in real environments. */
+    @Bean
+    NewTopic userEventsTopic() {
+        return TopicBuilder.name(USER_EVENTS).partitions(3).replicas(1).build();
     }
 }

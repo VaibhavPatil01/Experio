@@ -1,5 +1,6 @@
 package com.experio.core.user;
 
+import com.experio.core.auth.RefreshTokenCookies;
 import com.experio.core.config.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +35,12 @@ class UserControllerTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private AccountDeletionService accountDeletionService;
+
+    @MockitoBean
+    private RefreshTokenCookies refreshTokenCookies;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;

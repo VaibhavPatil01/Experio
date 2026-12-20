@@ -1,10 +1,10 @@
 package com.experio.ai.chat;
 
-import com.experio.ai.web.Cursors;
-
+import com.experio.ai.privacy.DeletedUsers;
 import com.experio.ai.quota.AiFeature;
 import com.experio.ai.quota.AiQuota;
 import com.experio.ai.quota.QuotaReservation;
+import com.experio.ai.web.Cursors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -26,19 +26,22 @@ class ChatSessionService {
     private final ChatSessionRepository sessions;
     private final ChatMessageRepository messages;
     private final AiQuota quota;
+    private final DeletedUsers deletedUsers;
     private final TransactionTemplate transaction;
     private final Clock clock;
 
     ChatSessionService(ChatSessionRepository sessions, ChatMessageRepository messages, AiQuota quota,
-                       TransactionTemplate transaction, Clock clock) {
+                       DeletedUsers deletedUsers, TransactionTemplate transaction, Clock clock) {
         this.sessions = sessions;
         this.messages = messages;
         this.quota = quota;
+        this.deletedUsers = deletedUsers;
         this.transaction = transaction;
         this.clock = clock;
     }
 
     ChatSession create(UUID userId, String title) {
+        deletedUsers.requireActive(userId); // an erased account must not start collecting data again
         Instant now = clock.instant();
         ChatSession session = new ChatSession(UUID.randomUUID(), userId, blankToNull(title), false, null, 0, now, now);
         sessions.insert(session);

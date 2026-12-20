@@ -17,6 +17,10 @@ public enum ErrorCode {
     EMAIL_NOT_VERIFIED(HttpStatus.FORBIDDEN, "Email not verified", "Please verify your email address before logging in."),
     SESSION_EXPIRED(HttpStatus.UNAUTHORIZED, "Session expired", "Your session has expired. Please log in again."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found", "User not found."),
+    // 403, not 401: the access token is valid, only the confirmation failed. A 401 would make the
+    // frontend think the session expired and try to refresh it.
+    PASSWORD_CONFIRMATION_FAILED(HttpStatus.FORBIDDEN, "Password confirmation failed",
+            "The password is not correct."),
     AUTHENTICATION_REQUIRED(HttpStatus.UNAUTHORIZED, "Authentication required", "A valid access token is required to access this resource."),
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "Access denied", "You do not have permission to access this resource."),
     POST_NOT_FOUND(HttpStatus.NOT_FOUND, "Post not found", "Post not found."),

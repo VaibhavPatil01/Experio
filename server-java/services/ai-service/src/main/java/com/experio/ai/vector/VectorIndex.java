@@ -110,6 +110,17 @@ public class VectorIndex {
         store.delete(List.of(id.toString()));
     }
 
+    /**
+     * Removes one payload field from every point the filter matches; vectors and other fields stay.
+     * Removing a field that is already gone is a no-op, so a redelivered event is harmless.
+     * <p>
+     * The stored fingerprint still covers the old field, so the next upsert of such a point is not
+     * skipped as "unchanged": it re-embeds and writes the payload as the new event describes it.
+     */
+    public void deletePayloadField(String field, Filter filter) {
+        await(qdrant.deletePayloadAsync(collection, List.of(field), filter, true, null, null));
+    }
+
     /** The stored vector of an entity, if it is indexed. Lets a search start from it without re-embedding. */
     public Optional<List<Float>> vectorOf(UUID id) {
         List<RetrievedPoint> points = await(qdrant.retrieveAsync(collection, List.of(PointIdFactory.id(id)),

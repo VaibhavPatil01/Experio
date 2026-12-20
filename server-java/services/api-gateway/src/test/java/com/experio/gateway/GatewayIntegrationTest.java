@@ -8,6 +8,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -155,6 +156,24 @@ class GatewayIntegrationTest {
     }
 
     @Test
+    void accountDeletion_allows5AttemptsPerClient_butReadingTheAccountIsNotLimitedByIt() {
+        deleteAccount(nextIp()).expectStatus().isOk(); // warm-up, as in the auth test
+
+        String attacker = nextIp();
+        for (int i = 1; i <= 5; i++) {
+            deleteAccount(attacker).expectStatus().isOk();
+        }
+        int coreBefore = CORE.requests();
+        deleteAccount(attacker).expectStatus().isEqualTo(429);
+        assertThat(CORE.requests()).as("a rejected attempt never reaches the service").isEqualTo(coreBefore);
+
+        // GET /users/me is on the normal route: the same client can still load its account
+        for (int i = 1; i <= 10; i++) {
+            client.get().uri("/api/v1/users/me").header("X-Forwarded-For", attacker).exchange().expectStatus().isOk();
+        }
+    }
+
+    @Test
     void cors_preflightIsAnsweredByTheGateway_forTheFrontendOnly() {
         int coreBefore = CORE.requests();
 
@@ -223,6 +242,14 @@ class GatewayIntegrationTest {
                 .header("X-Forwarded-For", clientIp)
                 .header(HttpHeaders.CONTENT_TYPE, "application/json")
                 .bodyValue("{\"email\":\"a@example.com\",\"password\":\"x\"}")
+                .exchange();
+    }
+
+    private WebTestClient.ResponseSpec deleteAccount(String clientIp) {
+        return client.method(HttpMethod.DELETE).uri("/api/v1/users/me")
+                .header("X-Forwarded-For", clientIp)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"password\":\"guess\"}")
                 .exchange();
     }
 

@@ -64,6 +64,8 @@ experio:
     comment-events-topic: experio.comment.events
     # Owned by ai-service: "post.matched.v1"
     ai-events-topic: experio.ai.events
+    # Owned by core-service: "user.deleted.v1" (other user events are skipped)
+    user-events-topic: experio.user.events
     # e.g. experio.comment.events.notification-service.dlt
     dead-letter-suffix: .notification-service.dlt
     replication-factor: ${KAFKA_REPLICATION_FACTOR:1}

@@ -10,6 +10,7 @@ import java.util.List;
 /**
  * @param commentEventsTopic topic owned by core-service that this service reads
  * @param aiEventsTopic      topic owned by ai-service that this service reads
+ * @param userEventsTopic    topic owned by core-service that this service reads (account deletions)
  * @param deadLetterSuffix   a record that cannot be processed goes to {@code <its topic><suffix>}, a
  *                           topic owned by THIS service; one per source topic keeps replays simple
  * @param replicationFactor  replicas of the dead-letter topics (1 locally, 3 in production)
@@ -19,6 +20,7 @@ import java.util.List;
 public record KafkaTopicProperties(
         @NotBlank String commentEventsTopic,
         @NotBlank String aiEventsTopic,
+        @NotBlank String userEventsTopic,
         @NotBlank String deadLetterSuffix,
         @Min(1) short replicationFactor
 ) {
@@ -28,6 +30,7 @@ public record KafkaTopicProperties(
     }
 
     public List<String> deadLetterTopics() {
-        return List.of(deadLetterTopicFor(commentEventsTopic), deadLetterTopicFor(aiEventsTopic));
+        return List.of(deadLetterTopicFor(commentEventsTopic), deadLetterTopicFor(aiEventsTopic),
+                deadLetterTopicFor(userEventsTopic));
     }
 }

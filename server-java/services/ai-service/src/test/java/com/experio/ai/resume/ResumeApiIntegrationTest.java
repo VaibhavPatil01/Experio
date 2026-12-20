@@ -193,6 +193,20 @@ class ResumeApiIntegrationTest {
         mockMvc.perform(get("/api/v1/ai/resume/analyses").with(as(user))).andExpect(jsonPath("$.items", hasSize(0)));
     }
 
+    @Test
+    void aDeletedAccount_cannotStartAnAnalysis_andPaysNoQuota() throws Exception {
+        // As left behind by the account erase (its token stays valid for a few more minutes)
+        jdbc.sql("INSERT INTO deleted_users (user_id, deleted_at) VALUES (:user, now())").param("user", user).update();
+
+        upload(pdf(), "Backend Engineer", null, null)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_DELETED"));
+
+        quotaUsed(0);
+        assertThat(jdbc.sql("SELECT count(*) FROM resume_analyses WHERE user_id = :user").param("user", user)
+                .query(Long.class).single()).isZero();
+    }
+
     // ---------------------------------------------------------------- the same request again
 
     @Test

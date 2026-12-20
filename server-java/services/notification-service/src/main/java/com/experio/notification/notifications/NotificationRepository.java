@@ -41,11 +41,18 @@ public class NotificationRepository {
 
     /** @return false when this event already produced a notification for this recipient */
     public boolean insertIfAbsent(Notification notification) {
+        // Deleted accounts (see AccountEraser): an event read after the deletion must not notify the
+        // erased user, nor name them as the actor. CASTs: in INSERT ... SELECT a NULL parameter has no
+        // column to take its type from.
         return jdbc.sql("""
                         INSERT INTO notifications (id, recipient_id, type, actor_id, post_id, comment_id, match_percent,
                                                    source_event_id, created_at)
-                        VALUES (:id, :recipientId, :type, :actorId, :postId, :commentId, :matchPercent,
-                                :sourceEventId, :createdAt)
+                        SELECT :id, :recipientId, :type,
+                               CASE WHEN EXISTS (SELECT 1 FROM deleted_users WHERE user_id = CAST(:actorId AS uuid))
+                                    THEN NULL ELSE CAST(:actorId AS uuid) END,
+                               :postId, CAST(:commentId AS uuid), CAST(:matchPercent AS smallint),
+                               :sourceEventId, :createdAt
+                        WHERE NOT EXISTS (SELECT 1 FROM deleted_users WHERE user_id = :recipientId)
                         ON CONFLICT (source_event_id, recipient_id) DO NOTHING
                         """)
                 .param("id", notification.id())
