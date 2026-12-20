@@ -18,6 +18,7 @@ on:
       # The pipeline itself
       - '.github/workflows/notification-service.yml'
       - '.github/workflows/java-service.yml'
+      - '.github/maven-settings.xml'
   pull_request:
     paths: *paths
   # Manual run from the Actions tab

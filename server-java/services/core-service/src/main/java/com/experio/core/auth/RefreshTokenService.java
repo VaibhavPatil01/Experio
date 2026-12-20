@@ -68,6 +68,12 @@ public class RefreshTokenService {
                 .ifPresent(token -> revokeFamily(token.getFamilyId(), clock.instant()));
     }
 
+    /** Logs the user out everywhere (after a password reset): every refresh token is revoked. */
+    @Transactional
+    public void endAllSessions(User user) {
+        refreshTokenRepository.revokeAllOf(user, clock.instant());
+    }
+
     private NewToken issue(User user, UUID familyId, Instant now) {
         String rawToken = SecureTokens.generate();
         RefreshToken entity = refreshTokenRepository.save(new RefreshToken(

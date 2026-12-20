@@ -67,6 +67,20 @@ public class User {
         }
     }
 
+    /** @param passwordHash already encoded (BCrypt), never the raw password */
+    public void changePassword(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    /**
+     * Drops a password nobody proved to own. Used when an unverified account is claimed by the real
+     * owner of the email through Google/GitHub: whoever typed that password (possibly someone who
+     * registered the address first, to wait for the owner) must not keep a way in.
+     */
+    public void removePassword() {
+        this.passwordHash = null;
+    }
+
     /** @param displayName already validated: trimmed, not blank, at most 100 characters */
     public void rename(String displayName) {
         this.displayName = displayName;

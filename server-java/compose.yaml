@@ -162,6 +162,11 @@ services:
       # `docker inspect`. Compose mounts each secret read-only under /run/secrets.
       JWT_PRIVATE_KEY_LOCATION: file:/run/secrets/jwt/private.pem
       JWT_PUBLIC_KEY_LOCATION: file:/run/secrets/jwt/public.pem
+      # "Sign in with Google / GitHub", from .env. Empty = that button's provider is switched off.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
     secrets:
       - { source: jwt_private_key, target: jwt/private.pem }
       - { source: jwt_public_key, target: jwt/public.pem }

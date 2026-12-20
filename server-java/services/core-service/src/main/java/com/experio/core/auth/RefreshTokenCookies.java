@@ -17,7 +17,7 @@ public class RefreshTokenCookies {
         this.authProperties = authProperties;
     }
 
-    ResponseCookie issue(IssuedRefreshToken token) {
+    public ResponseCookie issue(IssuedRefreshToken token) {
         return base(token.rawValue()).maxAge(authProperties.refreshTokenTtl()).build();
     }
 

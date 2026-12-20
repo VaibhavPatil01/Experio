@@ -35,6 +35,9 @@ jobs:
     defaults:
       run:
         working-directory: server-java
+    env:
+      # The Maven wrapper downloads Maven itself from here instead of Maven Central (see maven-settings.xml)
+      MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
 
     steps:
       - name: Check out the code
@@ -46,16 +49,26 @@ jobs:
           distribution: temurin
           # The release the services are compiled for (java.version in pom.xml) and run on
           java-version: '21'
-          # Caches ~/.m2/repository, keyed on the pom files: a run with unchanged dependencies
-          # downloads nothing
-          cache: maven
-          cache-dependency-path: server-java/**/pom.xml
+
+      # Dependencies and Maven itself, kept between runs. One cache per service (they need different
+      # libraries). When a pom changes there is no exact match, and restore-keys falls back to the
+      # newest cache of this service: only the NEW dependencies are downloaded, not all of them.
+      # (setup-java's built-in cache matches exact keys only: any pom change meant a full download.)
+      - name: Cache Maven downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ runner.os }}-${{ inputs.service }}-${{ hashFiles('server-java/**/pom.xml', 'server-java/.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-${{ runner.os }}-${{ inputs.service }}-
 
       # -B: batch mode (no interactive prompts, plain log output)
       # -ntp: no download progress lines, which would fill thousands of log lines
+      # -s: CI settings, which fetch from a mirror of Maven Central (Central rate-limits CI with HTTP 429)
       # -pl <module> -am: this service, plus what it needs from the reactor (the parent pom)
       - name: Build and test
-        run: ./mvnw -B -ntp -pl services/${{ inputs.service }} -am verify
+        run: ./mvnw -B -ntp -s ../.github/maven-settings.xml -pl services/${{ inputs.service }} -am verify
 
       # Test reports only when something failed: the log says WHICH test failed, the reports say why
       # (full stack traces and the application log of each test class)

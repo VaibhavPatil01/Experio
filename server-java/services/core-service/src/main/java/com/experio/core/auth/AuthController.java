@@ -19,15 +19,30 @@ public class AuthController {
     private final EmailVerificationService emailVerificationService;
     private final LoginService loginService;
     private final SessionService sessionService;
+    private final PasswordResetService passwordResetService;
     private final RefreshTokenCookies refreshTokenCookies;
     public AuthController(RegistrationService registrationService,
                           EmailVerificationService emailVerificationService, LoginService loginService, SessionService sessionService,
-                          RefreshTokenCookies refreshTokenCookies) {
+                          PasswordResetService passwordResetService, RefreshTokenCookies refreshTokenCookies) {
         this.registrationService = registrationService;
         this.emailVerificationService = emailVerificationService;
         this.loginService = loginService;
         this.sessionService = sessionService;
+        this.passwordResetService = passwordResetService;
         this.refreshTokenCookies = refreshTokenCookies;
+    }
+
+    /** 202 whether or not the email is registered: the response must not reveal accounts. */
+    @PostMapping(path = "/forgot-password", version = "1")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        passwordResetService.requestReset(request.email());
+    }
+
+    @PostMapping(path = "/reset-password", version = "1")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordResetService.resetPassword(request.token(), request.password());
     }
 
     @PostMapping(path = "/register", version = "1")

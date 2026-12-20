@@ -39,6 +39,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator</artifactId>
 		</dependency>
+		<!-- RestClient.Builder (with tracing and metrics) for calls to Google / GitHub during sign-in -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-restclient</artifactId>
+		</dependency>
 		<!-- Metrics in Prometheus format at /actuator/prometheus (Prometheus pulls them) -->
 		<dependency>
 			<groupId>io.micrometer</groupId>

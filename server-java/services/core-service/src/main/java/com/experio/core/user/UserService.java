@@ -5,6 +5,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -33,6 +34,22 @@ public class UserService {
             return userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
             // Two concurrent requests can both pass the check above; the UNIQUE constraint is the real guard.
+            throw new EmailAlreadyRegisteredException(normalizedEmail);
+        }
+    }
+
+    /**
+     * An account created by "Sign in with Google/GitHub": no password (one can be set later through
+     * "forgot password"), email already verified by the provider.
+     */
+    @Transactional
+    public User registerExternal(String email, String displayName, Instant verifiedAt) {
+        String normalizedEmail = User.normalizeEmail(email);
+        User user = new User(normalizedEmail, displayName);
+        user.markEmailVerified(verifiedAt);
+        try {
+            return userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
             throw new EmailAlreadyRegisteredException(normalizedEmail);
         }
     }
