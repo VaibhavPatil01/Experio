@@ -7,14 +7,21 @@
 #
 # Multi-arch (the Oracle free tier runs ARM; this laptop is x86):
 #   docker buildx build --platform linux/amd64,linux/arm64 --build-arg SERVICE=... --build-arg PORT=... .
+#
+# Where the jar comes from (JAR_SOURCE):
+#   source   (default) compiled here from the source code: local builds and docker compose
+#   prebuilt the jar already in services/<SERVICE>/target/: CI, where the "Build and test" job built
+#            and tested it. Build once, ship that same artifact: the image holds exactly the tested
+#            jar, and the image build needs no Maven and no downloads.
 
 ARG JAVA_VERSION=21
+ARG JAR_SOURCE=source
 
-# ---------------------------------------------------------------- stage 1: build the jar
+# ---------------------------------------------------------------- stage 1a: compile the jar
 # Full JDK + Maven: needed to compile, thrown away afterwards (none of it reaches the final image).
 # --platform=$BUILDPLATFORM: a jar is the same on every CPU, so it is always built natively, once;
 # only the small runtime stage below is made per target platform (no Maven under ARM emulation).
-FROM --platform=$BUILDPLATFORM eclipse-temurin:${JAVA_VERSION}-jdk-noble AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:${JAVA_VERSION}-jdk-noble AS jar-source
 ARG SERVICE
 RUN test -n "$SERVICE" || (echo "Build arg SERVICE is required, e.g. --build-arg SERVICE=core-service" >&2 && exit 1)
 WORKDIR /workspace
@@ -29,6 +36,16 @@ COPY . .
 RUN --mount=type=cache,target=/root/.m2,sharing=locked \
     sh ./mvnw -B -ntp -pl services/${SERVICE} -am package -Dmaven.test.skip=true \
  && cp services/${SERVICE}/target/${SERVICE}-*.jar application.jar
+
+# ---------------------------------------------------------------- stage 1b: take a prebuilt jar
+FROM --platform=$BUILDPLATFORM eclipse-temurin:${JAVA_VERSION}-jdk-noble AS jar-prebuilt
+ARG SERVICE
+WORKDIR /workspace
+COPY services/${SERVICE}/target/${SERVICE}-*.jar application.jar
+
+# ---------------------------------------------------------------- stage 1c: split the jar
+# Only the stage JAR_SOURCE names is built; BuildKit skips the other one entirely.
+FROM jar-${JAR_SOURCE} AS build
 
 # Split the fat jar into layers, from "changes rarely" to "changes on every commit". Docker caches
 # each COPY below as its own layer, so a code change rebuilds and pushes only the small last one.

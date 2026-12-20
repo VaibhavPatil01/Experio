@@ -67,8 +67,18 @@ jobs:
           path: server-java/services/${{ inputs.service }}/target/surefire-reports/
           retention-days: 7
 
-  # Proves the Dockerfile still builds an image of this service, for x86 and for ARM (the Oracle
-  # free tier). Nothing is pushed yet: publishing to a registry comes with deployment.
+      # The jar the tests just passed against: the image job packages exactly this file
+      # ("build once"). The .jar.original next to it (the plain jar) is not matched.
+      - name: Keep the tested jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: jar-${{ inputs.service }}
+          path: server-java/services/${{ inputs.service }}/target/${{ inputs.service }}-*.jar
+          if-no-files-found: error
+          retention-days: 1
+
+  # Packages the tested jar into an image, for x86 and for ARM (the Oracle free tier). No Maven and
+  # no dependency downloads here. Nothing is pushed yet: publishing to a registry comes with deployment.
   image:
     name: Docker image of ${{ inputs.service }}
     needs: build
@@ -78,7 +88,13 @@ jobs:
       - name: Check out the code
         uses: actions/checkout@v7
 
-      # Emulates ARM for the few RUN steps of the runtime stage (the jar itself is built natively)
+      - name: Get the tested jar
+        uses: actions/download-artifact@v8
+        with:
+          name: jar-${{ inputs.service }}
+          path: server-java/services/${{ inputs.service }}/target
+
+      # Emulates ARM for the few RUN steps of the ARM runtime stage
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
 
@@ -93,6 +109,7 @@ jobs:
           build-args: |
             SERVICE=${{ inputs.service }}
             PORT=${{ inputs.port }}
+            JAR_SOURCE=prebuilt
           push: false
           # Layer cache in GitHub's cache service, one scope per service: an unchanged dependency
           # layer is not rebuilt on the next run
