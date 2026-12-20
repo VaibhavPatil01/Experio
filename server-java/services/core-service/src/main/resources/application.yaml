@@ -1,0 +1,173 @@
+spring:
+  application:
+    name: core-service
+  mvc:
+    apiversion:
+      use:
+        path-segment: 1
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/experio_core}
+    username: ${DB_USERNAME:experio}
+    password: ${DB_PASSWORD:experio_dev}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      # JSONB columns are (de)serialized with Jackson 3, always. Without this, Hibernate picks a mapper
+      # by classpath scanning and PREFERS Jackson 2 when any library drags it in, which silently changes
+      # how stored JSON is read and written (e.g. YearMonth stops working).
+      "[hibernate.type.json_format_mapper]": org.hibernate.type.format.jackson.Jackson3JsonFormatMapper
+
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": ${MAIL_SMTP_AUTH:false}
+      "[mail.smtp.starttls.enable]": ${MAIL_SMTP_STARTTLS:false}
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: core-service
+    producer:
+      # The event is "sent" only when all in-sync replicas have it (no loss if the leader dies right after)
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      compression-type: lz4
+      properties:
+        # Broker drops duplicates caused by the producer's own retries (sequence numbers per partition)
+        "[enable.idempotence]": true
+        # Total time Kafka may spend retrying one send before reporting failure
+        "[delivery.timeout.ms]": 30000
+        "[request.timeout.ms]": 10000
+        # send() blocks this long for metadata when the broker is unreachable (default 60s would hold
+        # the relay's row locks for a minute)
+        "[max.block.ms]": 5000
+        # Wait up to 5 ms to group messages into one batch (throughput) - invisible to users
+        "[linger.ms]": 5
+    admin:
+      # Startup must not hang long when Kafka is down: the app keeps serving, the outbox just waits
+      operation-timeout: 10s
+    template:
+      # Each send is a span, and the trace context travels in the record's "traceparent" header, so
+      # the consumers' spans join the trace of the request that caused the event
+      observation-enabled: true
+
+  task:
+    scheduling:
+      shutdown:
+        # On shutdown, let a running relay batch finish (and commit) instead of killing it midway
+        await-termination: true
+        await-termination-period: 10s
+
+server:
+  port: ${SERVER_PORT:8081}
+  # Behind the API gateway: Tomcat's RemoteIpValve applies X-Forwarded-For/Proto/Host/Port, so links
+  # built from the request (e.g. the Location header of a new post) point at the gateway's public
+  # address, not at this service's internal one. The valve only trusts these headers when the direct
+  # caller is on an internal network (10/8, 172.16/12, 192.168/16, loopback - the gateway); from
+  # anyone else they are ignored, so clients cannot spoof them.
+  forward-headers-strategy: native
+
+# Observability. In the Docker image all of /actuator moves to its own port (MANAGEMENT_SERVER_PORT=9000),
+# which is never published: Prometheus and the health checks reach it, the internet does not.
+management:
+  endpoints:
+    web:
+      exposure:
+        # health: Docker/Kubernetes probes. prometheus: metrics for Prometheus to pull. info: build version
+        include: health,info,prometheus
+  endpoint:
+    health:
+      # Component details (database up?) are fine to show: only the internal management port serves them
+      show-details: always
+      # /actuator/health/liveness = "the process works, don't restart it"
+      # /actuator/health/readiness = "send me traffic"
+      probes:
+        enabled: true
+      group:
+        readiness:
+          # Without its database this service can answer nothing useful: not ready. Never put the
+          # database in liveness: a database outage would then restart every instance for nothing.
+          include: readinessState,db
+  health:
+    mail:
+      enabled: false
+  metrics:
+    tags:
+      # Every metric carries the service name, so one query can compare or filter services
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        # Latency buckets: Prometheus can compute p95/p99 over all instances (histogram_quantile)
+        http.server.requests: true
+  otlp:
+    metrics:
+      export:
+        # Prometheus PULLS metrics from /actuator/prometheus. The OpenTelemetry starter would also
+        # push them over OTLP every minute, to a collector we don't run.
+        enabled: false
+  tracing:
+    sampling:
+      # Share of requests that are traced: 1.0 = all (fine locally), production typically 0.05-0.1
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  observations:
+    enable:
+      # Not traced: the outbox poll every second (one useless trace per poll) and the security filter
+      # chain's internal steps inside every request
+      tasks.scheduled: false
+      spring.security: false
+  # Where spans are sent: MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT, set by
+  # compose.observability.yaml. Not set = no exporter at all (and no "connection refused" log spam).
+
+experio:
+  mail:
+    from: ${MAIL_FROM:Experio <no-reply@experio.local>}
+  auth:
+    email-verification-url: ${EMAIL_VERIFICATION_URL:http://localhost:5173/verify-email}
+    email-verification-ttl: 24h
+    refresh-token-ttl: 30d
+    refresh-cookie:
+      secure: ${REFRESH_COOKIE_SECURE:true}
+      same-site: ${REFRESH_COOKIE_SAME_SITE:Strict}
+
+
+  jwt:
+    issuer: experio-core
+    access-token-ttl: 15m
+    key-id: ${JWT_KEY_ID:dev-key-1}
+    private-key-location: ${JWT_PRIVATE_KEY_LOCATION:file:${user.home}/.experio/keys/jwt-private.pem}
+    public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:${user.home}/.experio/keys/jwt-public.pem}
+
+  outbox:
+    # kafka | log  (log = no broker, events are only logged)
+    transport: ${OUTBOX_TRANSPORT:kafka}
+    # A bit longer than delivery.timeout.ms, so Kafka's own retry loop gives up first
+    send-timeout: 35s
+    poll-interval: 1s
+    batch-size: 100
+    # 1s, 2s, 4s ... capped at 5m: 20 attempts cover roughly an hour of broker outage before parking
+    max-attempts: 20
+    initial-backoff: 1s
+    max-backoff: 5m
+    retention: 7d
+    cleanup-cron: "0 30 3 * * *"
+
+  kafka:
+    topics:
+      partitions: 3
+      replication-factor: ${KAFKA_REPLICATION_FACTOR:1}   # 1 for the single local broker, 3 in production
+      retention: 7d
+
+
+#logging:
+#  level:
+#    org.springframework.security: TRACE

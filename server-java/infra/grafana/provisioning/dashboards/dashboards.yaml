@@ -1,0 +1,11 @@
+# Loads every dashboard JSON from /var/lib/grafana/dashboards (mounted from infra/grafana/dashboards).
+apiVersion: 1
+
+providers:
+  - name: experio
+    folder: Experio
+    type: file
+    # Dashboards are code: edit the JSON in git, not in the UI
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

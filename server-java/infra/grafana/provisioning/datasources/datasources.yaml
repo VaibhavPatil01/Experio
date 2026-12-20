@@ -1,0 +1,16 @@
+# Grafana data sources as code: read at startup, so a fresh Grafana is configured without clicking.
+#
+# Metrics only. Traces are viewed in Jaeger's own UI (http://localhost:16686): Jaeger 2.x serves only
+# its v3 query API, and Grafana's Jaeger data source still calls the removed v1 one.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      # Same as the scrape interval, so rate() windows line up with the data
+      timeInterval: 15s

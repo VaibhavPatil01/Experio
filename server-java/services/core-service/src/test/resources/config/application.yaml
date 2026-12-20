@@ -1,0 +1,12 @@
+# Test-only overrides. Spring Boot loads classpath:/config/application.yaml with HIGHER
+# priority than classpath:/application.yaml, so only the properties below are replaced.
+experio:
+  jwt:
+    private-key-location: classpath:test-keys/jwt-private.pem
+    public-key-location: classpath:test-keys/jwt-public.pem
+  # No background jobs in tests: they would race with assertions. Tests call the job logic directly.
+  scheduling:
+    enabled: false
+  # Most tests run without a broker; KafkaOutboxIntegrationTest switches this to kafka (with a Kafka container)
+  outbox:
+    transport: log

@@ -1,0 +1,226 @@
+spring:
+  application:
+    name: ai-service
+  mvc:
+    apiversion:
+      use:
+        path-segment: 1
+    # RFC 9457 problem+json bodies for errors
+    problemdetails:
+      enabled: true
+
+  # Resume uploads: 5 MB per file (Node's limit too). Bigger requests are refused with 413 before
+  # anything is read into memory.
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+  # Own database (database per service); same local Postgres server, different database and user
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/experio_ai}
+    username: ${DB_USERNAME:experio_ai}
+    password: ${DB_PASSWORD:experio_dev}
+
+  data:
+    redis:
+      # Locally the compose container; in production the existing Redis Cloud database (rediss://...)
+      url: ${REDIS_URL:redis://localhost:6379}
+      # Fail fast: a hanging Redis must not hold a chat request for Lettuce's default 60 s
+      timeout: 500ms
+      connect-timeout: 1s
+
+  ai:
+    google:
+      genai:
+        # Connection for the chat model (the embedding model has its own, below). Same key.
+        api-key: ${GEMINI_API_KEY}
+        chat:
+          # Same fast model as the Node app (GEMINI_FAST_MODEL there)
+          model: ${GEMINI_CHAT_MODEL:gemini-3.5-flash-lite}
+          # Factual answers grounded in sources: little creativity wanted
+          temperature: 0.4
+          # Hard cap on the answer length (and on the cost of one answer)
+          max-output-tokens: 2048
+        embedding:
+          # Gemini Developer API key. Never commit it: set GEMINI_API_KEY in the environment.
+          # No default on purpose: without the key the app fails at startup with a clear
+          # "Could not resolve placeholder 'GEMINI_API_KEY'" instead of failing on the first event.
+          api-key: ${GEMINI_API_KEY}
+          text:
+            # 3072 dimensions, multilingual. Same model as the Node version, so its tuned
+            # similarity thresholds (0.60 - 0.75) still apply.
+            model: gemini-embedding-001
+    vectorstore:
+      qdrant:
+        host: ${QDRANT_HOST:localhost}
+        # gRPC port (the REST API is 6333)
+        port: ${QDRANT_PORT:6334}
+        api-key: ${QDRANT_API_KEY:}
+        use-tls: ${QDRANT_USE_TLS:false}
+        # Collection names and schema creation: see experio.ai.collections (one store per collection)
+    # Spring AI's own retry around each Gemini call. Kept short on purpose: the Kafka error handler
+    # retries the whole event with longer pauses, and a consumer must not block for minutes inside one
+    # call (Kafka would consider it dead and move its partitions to another instance).
+    retry:
+      max-attempts: 2
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 5s
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: ai-service
+    consumer:
+      # Its own group: ai-service receives every post event, independently of other consumers
+      group-id: ai-service
+      # A brand-new group starts from the oldest retained event, so the index is filled from history
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # Each record may take a few seconds (one Gemini call), so fetch fewer at a time: a poll's whole
+      # batch must be processed within max.poll.interval.ms (5 minutes by default)
+      max-poll-records: 50
+      properties:
+        "[allow.auto.create.topics]": false
+    listener:
+      ack-mode: record
+      # Per listener (post events, user events): one consumer thread per partition
+      concurrency: 3
+      missing-topics-fatal: false
+      # Continue the trace of the event's producer (traceparent header), and pass it on to what this
+      # service publishes ("post.matched" carries the trace on to notification-service)
+      observation-enabled: true
+    template:
+      observation-enabled: true
+    # Used to publish post.matched events and failed records to the dead-letter topic
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    admin:
+      operation-timeout: 10s
+
+server:
+  port: ${SERVER_PORT:8083}
+
+# Observability: same setup as core-service (see the comments there). In the Docker image /actuator
+# is on its own unpublished port, MANAGEMENT_SERVER_PORT=9000. Spring AI adds its own metrics and
+# spans for every Gemini call (gen_ai.client.operation, gen_ai.client.token.usage).
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  observations:
+    enable:
+      # The resume worker polls every couple of seconds: no trace per poll
+      tasks.scheduled: false
+      spring.security: false
+  health:
+    # Redis only backs the chat quota. Search, recommendations and indexing work without it, so a Redis
+    # outage must not mark the whole service DOWN (chat answers 503 on its own; see AiQuota).
+    redis:
+      enabled: false
+
+experio:
+  jwt:
+    # Public keys of core-service: this service only VERIFIES tokens, it never issues them
+    jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/api/v1/auth/jwks}
+    issuer: experio-core
+  kafka:
+    post-events-topic: experio.post.events
+    user-events-topic: experio.user.events
+    # Owned by ai-service: "post.matched.v1" (read by notification-service)
+    ai-events-topic: experio.ai.events
+    # e.g. experio.post.events.ai-service.dlt
+    dead-letter-suffix: .ai-service.dlt
+    replication-factor: ${KAFKA_REPLICATION_FACTOR:1}
+  ai:
+    collections:
+      # New collections, not the Node app's "interviews"/"users": both can run side by side
+      posts: experio_posts
+      users: experio_users
+    search:
+      # Values tuned for gemini-embedding-001 in the Node app (see SearchProperties)
+      search-min-similarity: 0.60
+      match-floor: 0.60
+      match-ceiling: 0.75
+      query-cache-size: 500
+    chat:
+      # Retrieval: at most this many posts, only if at least this similar (stricter than search: a
+      # loosely related source invites the model to cite something that does not support its answer)
+      sources: 5
+      source-min-similarity: 0.65
+      # Upper bound for all source texts together (~5,000 tokens); lower-ranked sources are dropped first
+      sources-max-chars: 20000
+      # Short-term memory: the latest messages not covered by the summary, sent word for word
+      history-messages: 10
+      # Long-term memory: once this many messages are not yet summarized, fold the older ones into the
+      # session summary, keeping the newest summary-keep-recent of them word for word
+      summary-trigger: 16
+      summary-keep-recent: 6
+      # Gemini must produce the next piece of the answer within this time, else the answer fails
+      stream-idle-timeout: 30s
+      # Absolute limit for one streamed answer (the SSE connection is closed after it)
+      stream-timeout: 3m
+    resume:
+      # Text limits: less than this is almost surely a scanned (image-only) PDF; more is cut off
+      min-text-chars: 200
+      max-text-chars: 20000
+      max-pdf-pages: 10
+      # Interview experiences that show what the target role/company actually asks for
+      sources: 4
+      source-min-similarity: 0.60
+      sources-max-chars: 15000
+      # Background worker: at most this many analyses at once per instance (protects Gemini's rate limit)
+      worker-concurrency: 2
+      poll-interval: 1s
+      # A claimed job must finish within its lease; after it expires another worker may retry it
+      lease: 3m
+      call-timeout: 120s
+      max-attempts: 2
+      # Pause before the next attempt (a rate-limited Gemini needs time, not an instant retry)
+      retry-delay: 15s
+      # The same resume + target within this window returns the earlier analysis (no new Gemini call)
+      reuse-window: 24h
+    matching:
+      # "A new post matches your profile" notifications, computed when a post is published
+      enabled: ${AI_POST_MATCHING_ENABLED:true}
+      # Profile-to-post similarity needed to notify. The Node app's value: halfway between the
+      # 0% (0.60) and 100% (0.75) marks of the match scale, i.e. at least a "50% match".
+      min-similarity: 0.675
+      # At most this many users per post (the best matches): keeps one event small and bounds the load
+      max-recipients: 500
+      # Older posts never notify. When the consumer group is new (first deployment, a reset) Kafka
+      # replays every post ever published; without this, users would get a flood of old "new" posts.
+      max-post-age: 3d
+      # How long publishing the event to Kafka may take before the post event is retried
+      send-timeout: 10s
+    quota:
+      # Uses per user and UTC day (the Node app allowed 2 for its public demo). Protects the Gemini bill.
+      daily-limits:
+        chat: ${AI_CHAT_DAILY_LIMIT:20}
+        resume: ${AI_RESUME_DAILY_LIMIT:5}
