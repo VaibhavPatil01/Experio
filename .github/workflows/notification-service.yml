@@ -12,6 +12,9 @@ on:
       - 'server-java/pom.xml'
       - 'server-java/mvnw'
       - 'server-java/.mvn/**'
+      # The image recipe, shared by every service
+      - 'server-java/Dockerfile'
+      - 'server-java/.dockerignore'
       # The pipeline itself
       - '.github/workflows/notification-service.yml'
       - '.github/workflows/java-service.yml'
@@ -34,3 +37,4 @@ jobs:
     uses: ./.github/workflows/java-service.yml
     with:
       service: notification-service
+      port: '8082'

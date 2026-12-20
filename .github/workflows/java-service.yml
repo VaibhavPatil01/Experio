@@ -17,6 +17,10 @@ on:
         description: Folder name under server-java/services, e.g. core-service
         required: true
         type: string
+      port:
+        description: Port the service listens on (Docker image build arg)
+        required: true
+        type: string
 
 # Least privilege: the build only needs to read the code
 permissions:
@@ -62,3 +66,35 @@ jobs:
           name: test-reports-${{ inputs.service }}
           path: server-java/services/${{ inputs.service }}/target/surefire-reports/
           retention-days: 7
+
+  # Proves the Dockerfile still builds an image of this service, for x86 and for ARM (the Oracle
+  # free tier). Nothing is pushed yet: publishing to a registry comes with deployment.
+  image:
+    name: Docker image of ${{ inputs.service }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      # Emulates ARM for the few RUN steps of the runtime stage (the jar itself is built natively)
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build the image (amd64 + arm64)
+        uses: docker/build-push-action@v7
+        with:
+          context: server-java
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            SERVICE=${{ inputs.service }}
+            PORT=${{ inputs.port }}
+          push: false
+          # Layer cache in GitHub's cache service, one scope per service: an unchanged dependency
+          # layer is not rebuilt on the next run
+          cache-from: type=gha,scope=${{ inputs.service }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.service }}

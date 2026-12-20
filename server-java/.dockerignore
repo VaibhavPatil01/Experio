@@ -1,0 +1,23 @@
+# What `docker build` may NOT see. The build context is sent to the Docker engine before the build
+# starts: a smaller context is a faster build, and files that are not sent cannot leak into an image.
+
+# Build output from the host: the image builds its own jar, from source
+**/target/
+
+# Secrets never go into an image (they are given to containers at runtime)
+.env
+.env.*
+**/*.pem
+**/*.key
+
+# Editor and OS files
+.idea/
+.vscode/
+**/*.iml
+**/.DS_Store
+
+# Not needed to build a service image
+Dockerfile
+.dockerignore
+compose.yaml
+infra/

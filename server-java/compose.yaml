@@ -1,6 +1,25 @@
-# Local development infrastructure for Experio Java backend.
-# Usage (from server-java/):  docker compose up -d   |   docker compose down
+# Experio Java backend on one machine. Run from server-java/:
+#
+#   docker compose up -d                          infrastructure only; run the services from the IDE
+#   docker compose --profile app up -d --build    the whole system; the API is on http://localhost:8080
+#   docker compose --profile app down             stop it (add -v to also delete the data volumes)
+#
+# The app services need the JWT key pair in ~/.experio/keys (or JWT_KEYS_DIR) and, for AI answers,
+# GEMINI_API_KEY in server-java/.env (git-ignored; see .env.example).
 name: experio
+
+# Shared by the four application services (YAML anchor, merged with <<: below)
+x-app-service: &app-service
+  profiles: [app]
+  restart: unless-stopped
+  # Spring's graceful shutdown waits up to 30s for running work; give it that before SIGKILL
+  stop_grace_period: 35s
+  # Docker keeps container logs forever by default; rotate them so they cannot fill the disk
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
 
 services:
   postgres:
@@ -67,15 +86,19 @@ services:
     image: apache/kafka:4.2.2
     container_name: experio-kafka
     ports:
-      - "9092:9092"   # the app connects here from the host
+      - "9092:9092"   # services run from the IDE connect here
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      # Two doors, because a client connects to the address the broker ADVERTISES, not the one it dialed:
+      #   EXTERNAL localhost:9092 -> for the host (IDE). Inside a container "localhost" is the container itself.
+      #   INTERNAL kafka:29092    -> for containers on the compose network ("kafka" = this service's DNS name)
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
       # One broker => internal topics cannot have more than one replica
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
@@ -118,6 +141,120 @@ services:
       resources:
         limits:
           memory: 256M
+
+  # ------------------------------------------------------------------ application services
+  # One Dockerfile (server-java/Dockerfile) builds all four; SERVICE picks the Maven module. Only the
+  # gateway publishes a port: the services are reachable on the compose network alone, the way they
+  # sit behind the gateway in production. Addresses are service names (postgres, kafka:29092).
+
+  core-service:
+    <<: *app-service
+    build:
+      context: .
+      args: { SERVICE: core-service, PORT: "8081" }
+    image: experio/core-service:local
+    container_name: experio-core-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/experio_core
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      MAIL_HOST: mailpit
+      # Keys are files, not environment variables: env vars leak into logs, crash reports and
+      # `docker inspect`. Compose mounts each secret read-only under /run/secrets.
+      JWT_PRIVATE_KEY_LOCATION: file:/run/secrets/jwt/private.pem
+      JWT_PUBLIC_KEY_LOCATION: file:/run/secrets/jwt/public.pem
+    secrets:
+      - { source: jwt_private_key, target: jwt/private.pem }
+      - { source: jwt_public_key, target: jwt/public.pem }
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      mailpit: { condition: service_started }
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  notification-service:
+    <<: *app-service
+    build:
+      context: .
+      args: { SERVICE: notification-service, PORT: "8082" }
+    image: experio/notification-service:local
+    container_name: experio-notification-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/experio_notification
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JWT_JWK_SET_URI: http://core-service:8081/api/v1/auth/jwks
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      # core-service creates the topics this service reads, and serves the keys that verify tokens
+      core-service: { condition: service_healthy }
+    deploy:
+      resources:
+        limits:
+          memory: 400M
+
+  ai-service:
+    <<: *app-service
+    build:
+      context: .
+      args: { SERVICE: ai-service, PORT: "8083" }
+    image: experio/ai-service:local
+    container_name: experio-ai-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/experio_ai
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      REDIS_URL: redis://redis:6379
+      QDRANT_HOST: qdrant
+      JWT_JWK_SET_URI: http://core-service:8081/api/v1/auth/jwks
+    # GEMINI_API_KEY comes from server-java/.env (git-ignored). Optional, so `docker compose up` for
+    # the infrastructure works without a .env. Without the key the service starts but every AI call
+    # fails; an EMPTY value stops it at startup ("Google GenAI project-id must be set").
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
+      core-service: { condition: service_healthy }
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  api-gateway:
+    <<: *app-service
+    build:
+      context: .
+      args: { SERVICE: api-gateway, PORT: "8080" }
+    image: experio/api-gateway:local
+    container_name: experio-api-gateway
+    ports:
+      - "8080:8080"   # the only door into the system
+    environment:
+      REDIS_URL: redis://redis:6379
+      CORE_SERVICE_URL: http://core-service:8081
+      NOTIFICATION_SERVICE_URL: http://notification-service:8082
+      AI_SERVICE_URL: http://ai-service:8083
+    depends_on:
+      redis: { condition: service_healthy }
+      core-service: { condition: service_healthy }
+      notification-service: { condition: service_healthy }
+      ai-service: { condition: service_healthy }
+    deploy:
+      resources:
+        limits:
+          memory: 400M
+
+secrets:
+  # The same key pair the IDE-run core-service uses, so tokens work with either
+  jwt_private_key:
+    file: ${JWT_KEYS_DIR:-~/.experio/keys}/jwt-private.pem
+  jwt_public_key:
+    file: ${JWT_KEYS_DIR:-~/.experio/keys}/jwt-public.pem
 
 volumes:
   postgres-data:
