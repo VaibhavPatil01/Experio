@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Maven settings for CI only (local builds do not use this file).
+
+  Maven Central rate-limits busy IP addresses (HTTP 429), and GitHub's runners share their addresses
+  with thousands of other projects. Google's mirror of Maven Central serves the same artifacts, is
+  listed in Maven's own mirror guide, and does not throttle CI. Together with the dependency cache in
+  java-service.yml, a run downloads little, and not from the throttled host.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+    <mirrors>
+        <mirror>
+            <id>google-maven-central</id>
+            <name>Google Cloud Storage mirror of Maven Central</name>
+            <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+            <mirrorOf>central</mirrorOf>
+        </mirror>
+    </mirrors>
+</settings>
