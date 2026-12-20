@@ -126,7 +126,7 @@ class ProfileMediaIntegrationTest {
         byte[] huge = new byte[(int) ProfileMediaService.MAX_AVATAR_BYTES + 1];
         System.arraycopy(PNG, 0, huge, 0, PNG.length);
         upload("/api/v1/users/me/avatar", user, "big.png", huge)
-                .andExpect(status().isPayloadTooLarge())
+                .andExpect(status().is(413)) // 413 Content Too Large
                 .andExpect(jsonPath("$.code").value("FILE_TOO_LARGE"));
 
         assertThat(calls).hasSize(before); // nothing reached the storage
