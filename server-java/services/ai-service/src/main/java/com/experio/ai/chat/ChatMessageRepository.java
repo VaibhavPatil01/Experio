@@ -10,6 +10,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.experio.ai.chat.SqlTimes.instant;
@@ -104,6 +105,34 @@ class ChatMessageRepository {
                 .param("limit", limit)
                 .query(rowMapper)
                 .list());
+    }
+
+    /** The newest message of the conversation (the only one that can be regenerated). */
+    Optional<ChatMessage> latest(UUID sessionId) {
+        return jdbc.sql("SELECT * FROM chat_messages WHERE session_id = :sessionId ORDER BY seq DESC LIMIT 1")
+                .param("sessionId", sessionId)
+                .query(rowMapper)
+                .optional();
+    }
+
+    /** The newest question before {@code beforeSeq}: what an answer at that position replied to. */
+    Optional<ChatMessage> questionBefore(UUID sessionId, long beforeSeq) {
+        return jdbc.sql("""
+                        SELECT * FROM chat_messages
+                        WHERE session_id = :sessionId AND seq < :beforeSeq AND role = 'USER'
+                        ORDER BY seq DESC LIMIT 1
+                        """)
+                .param("sessionId", sessionId)
+                .param("beforeSeq", beforeSeq)
+                .query(rowMapper)
+                .optional();
+    }
+
+    boolean delete(UUID sessionId, UUID messageId) {
+        return jdbc.sql("DELETE FROM chat_messages WHERE session_id = :sessionId AND id = :id")
+                .param("sessionId", sessionId)
+                .param("id", messageId)
+                .update() == 1;
     }
 
     /** Everything the summary does not cover yet, oldest first. */

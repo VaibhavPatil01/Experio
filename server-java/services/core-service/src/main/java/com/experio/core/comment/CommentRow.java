@@ -10,6 +10,7 @@ record CommentRow(
         UUID parentId,
         UUID authorId,
         String authorName,
+        String authorAvatarUrl,
         UUID replyToUserId,
         String replyToName,
         String content,

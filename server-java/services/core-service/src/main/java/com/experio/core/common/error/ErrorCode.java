@@ -18,6 +18,9 @@ public enum ErrorCode {
     SESSION_EXPIRED(HttpStatus.UNAUTHORIZED, "Session expired", "Your session has expired. Please log in again."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found", "User not found."),
     OAUTH_PROVIDER_NOT_FOUND(HttpStatus.NOT_FOUND, "Sign-in provider not available", "This sign-in option is not available."),
+    UNSUPPORTED_FILE_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported file type", "This file type is not accepted here."),
+    FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "File too large", "The file is larger than allowed."),
+    MEDIA_STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "File storage unavailable", "Files cannot be uploaded right now. Please try again later."),
     // 403, not 401: the access token is valid, only the confirmation failed. A 401 would make the
     // frontend think the session expired and try to refresh it.
     PASSWORD_CONFIRMATION_FAILED(HttpStatus.FORBIDDEN, "Password confirmation failed",

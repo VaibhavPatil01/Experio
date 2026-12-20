@@ -79,6 +79,9 @@ class ChatApiIntegrationTest {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private ChatBinPurger binPurger;
+
     private final UUID user = UUID.randomUUID();
     private final String w = "w" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
 
@@ -157,13 +160,18 @@ class ChatApiIntegrationTest {
     }
 
     @Test
-    void deletingAConversation_deletesItsMessagesToo() throws Exception {
+    void aDeletedConversation_isHidden_andItsMessagesGoWhenTheBinIsPurged() throws Exception {
         String session = createSession(null);
         stream(session, "hello " + w);
 
         mockMvc.perform(delete("/api/v1/ai/chat/sessions/{id}", session).with(as(user))).andExpect(status().isNoContent());
 
         mockMvc.perform(get("/api/v1/ai/chat/sessions/{id}", session).with(as(user))).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/ai/chat/sessions/{id}/messages", session).with(as(user))).andExpect(status().isNotFound());
+
+        jdbc.sql("UPDATE chat_sessions SET deleted_at = now() - interval '31 days' WHERE id = :id")
+                .param("id", UUID.fromString(session)).update();
+        binPurger.purge();
         assertThat(jdbc.sql("SELECT count(*) FROM chat_messages WHERE session_id = :id")
                 .param("id", UUID.fromString(session)).query(Long.class).single()).isZero();
     }
@@ -378,6 +386,117 @@ class ChatApiIntegrationTest {
                         .param("cursor", JsonPath.<String>read(page1, "$.nextCursor")).with(as(user)))
                 .andExpect(jsonPath("$.items[0].content").value("older " + w))
                 .andExpect(jsonPath("$.nextCursor").value(nullValue()));
+    }
+
+    // ---------------------------------------------------------------- bin, import, regenerate, guest
+
+    @Test
+    void deletedConversations_goToTheBin_canBeRestored_andArePurgedAfter30Days() throws Exception {
+        String kept = createSession("Bin " + w);
+        mockMvc.perform(delete("/api/v1/ai/chat/sessions/{id}", kept).with(as(user))).andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/ai/chat/sessions/{id}", kept).with(as(user))).andExpect(status().isNotFound());
+
+        mockMvc.perform(put("/api/v1/ai/chat/sessions/{id}/restore", kept).with(as(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(kept));
+        mockMvc.perform(get("/api/v1/ai/chat/sessions/{id}", kept).with(as(user))).andExpect(status().isOk());
+        // Not in the bin (any more): nothing to restore. Someone else's: invisible.
+        mockMvc.perform(put("/api/v1/ai/chat/sessions/{id}/restore", kept).with(as(user))).andExpect(status().isNotFound());
+
+        String old = createSession("Old " + w);
+        mockMvc.perform(delete("/api/v1/ai/chat/sessions/{id}", old).with(as(user))).andExpect(status().isNoContent());
+        jdbc.sql("UPDATE chat_sessions SET deleted_at = now() - interval '31 days' WHERE id = :id")
+                .param("id", UUID.fromString(old)).update();
+        mockMvc.perform(put("/api/v1/ai/chat/sessions/{id}/restore", old).with(as(UUID.randomUUID()))).andExpect(status().isNotFound());
+
+        assertThat(binPurger.purge()).isGreaterThanOrEqualTo(1);
+        assertThat(jdbc.sql("SELECT count(*) FROM chat_sessions WHERE id = :id").param("id", UUID.fromString(old))
+                .query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void aGuestConversation_isImportedInOrder_withoutUsingTheQuota() throws Exception {
+        String body = """
+                {"messages":[{"role":"USER","content":"What is asked at Initech %1$s?"},
+                             {"role":"ASSISTANT","content":"Mostly DSA."},
+                             {"role":"USER","content":"And the HR round?"}]}
+                """.formatted(w);
+        String id = JsonPath.read(mockMvc.perform(post("/api/v1/ai/chat/sessions/import").with(as(user))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.title").value(ChatTitles.fromFirstMessage("What is asked at Initech " + w + "?")))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+
+        mockMvc.perform(get("/api/v1/ai/chat/sessions/{id}/messages", id).with(as(user)))
+                .andExpect(jsonPath("$.items[*].role").value(org.hamcrest.Matchers.contains("USER", "ASSISTANT", "USER")))
+                .andExpect(jsonPath("$.items[1].content").value("Mostly DSA."));
+        mockMvc.perform(get("/api/v1/ai/chat/quota").with(as(user))).andExpect(jsonPath("$.used").value(0));
+        mockMvc.perform(post("/api/v1/ai/chat/sessions/import").with(as(user))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"messages\":[]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void regenerate_replacesOnlyTheLatestAnswer() throws Exception {
+        String session = createSession(null);
+        String firstAnswer = done(stream(session, "Tell me about the rounds " + w)).read("$.answer.id", String.class);
+        String latest = done(stream(session, "And the HR round " + w)).read("$.answer.id", String.class);
+
+        mockMvc.perform(post("/api/v1/ai/chat/sessions/{s}/messages/{m}/regenerate", session, firstAnswer).with(as(user)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CHAT_ANSWER_NOT_REGENERATABLE"));
+
+        String regenerated = done(streamOf(post("/api/v1/ai/chat/sessions/{s}/messages/{m}/regenerate", session, latest)
+                .with(as(user)))).read("$.answer.id", String.class);
+
+        List<String> ids = jdbc.sql("SELECT id::text FROM chat_messages WHERE session_id = :s ORDER BY seq")
+                .param("s", UUID.fromString(session)).query(String.class).list();
+        assertThat(ids).hasSize(4).contains(firstAnswer).doesNotContain(latest).endsWith(regenerated);
+    }
+
+    @Test
+    void aGuest_canAskWithoutAnAccount_nothingIsStored_andTheQuotaCountsPerAddress() throws Exception {
+        String address = "10." + (int) (Math.random() * 250) + "." + (int) (Math.random() * 250) + "." + (int) (Math.random() * 250);
+        long sessionsBefore = jdbc.sql("SELECT count(*) FROM chat_sessions").query(Long.class).single();
+        String question = """
+                {"content":"How are interviews at Initech %s?",
+                 "history":[{"role":"USER","content":"hi"},{"role":"ASSISTANT","content":"Hello!"}]}
+                """.formatted(w);
+
+        List<Sse> events = streamOf(guest(address, question));
+        assertThat(events.getFirst().event()).isEqualTo("start");
+        assertThat(done(events).read("$.content", String.class)).isNotBlank();
+        assertThat(jdbc.sql("SELECT count(*) FROM chat_sessions").query(Long.class).single()).isEqualTo(sessionsBefore);
+
+        // Daily guest limit (3 by default): the 4th question from this address is refused...
+        streamOf(guest(address, question));
+        streamOf(guest(address, question));
+        mockMvc.perform(guest(address, question))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("DAILY_AI_QUOTA_EXCEEDED"));
+        // ...while another address may still ask
+        assertThat(done(streamOf(guest(address + "9", question))).read("$.content", String.class)).isNotBlank();
+    }
+
+    private MockHttpServletRequestBuilder guest(String address, String body) {
+        return post("/api/v1/ai/chat/guest").contentType(MediaType.APPLICATION_JSON).content(body)
+                .with(request -> {
+                    request.setRemoteAddr(address);
+                    return request;
+                });
+    }
+
+    private List<Sse> streamOf(MockHttpServletRequestBuilder request) throws Exception {
+        MvcResult result = mockMvc.perform(request.accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        result.getAsyncResult(20_000);
+        return Sse.parse(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    private static Sse done(List<Sse> events) {
+        return events.stream().filter(event -> event.event().equals("done")).findFirst()
+                .orElseThrow(() -> new AssertionError("No done event in " + events));
     }
 
     // ---------------------------------------------------------------- helpers

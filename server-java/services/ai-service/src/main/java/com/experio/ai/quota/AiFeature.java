@@ -4,7 +4,8 @@ package com.experio.ai.quota;
 public enum AiFeature {
 
     CHAT("chat", "AI answers"),
-    RESUME("resume", "resume analyses");
+    RESUME("resume", "resume analyses"),
+    GUEST_CHAT("guest-chat", "AI answers without an account");
 
     private final String key;
     private final String label;

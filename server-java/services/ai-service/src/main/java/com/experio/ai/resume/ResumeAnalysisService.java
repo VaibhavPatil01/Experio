@@ -156,6 +156,18 @@ class ResumeAnalysisService {
         return text == null || text.isBlank() ? null : text.strip();
     }
 
+    /** A failed analysis, once more, with the same resume and target (and a new quota use). */
+    Submission retry(UUID userId, UUID analysisId) {
+        ResumeAnalysis failed = get(userId, analysisId);
+        if (failed.status() != ResumeAnalysis.Status.FAILED) {
+            ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Only a failed analysis can be retried.");
+            problem.setTitle("Conflict");
+            problem.setProperty("code", "RESUME_ANALYSIS_NOT_FAILED");
+            throw new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
+        }
+        return reanalyze(userId, analysisId, new Target(failed.targetRole(), failed.targetCompany(), failed.jobDescription()));
+    }
+
     private static ErrorResponseException notFound() {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "This analysis does not exist.");
         problem.setTitle("Not found");

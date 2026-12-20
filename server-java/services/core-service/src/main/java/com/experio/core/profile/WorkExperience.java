@@ -21,7 +21,9 @@ public record WorkExperience(
         @Size(max = 100) String location,
         @NotNull @PastOrPresent YearMonth startDate,
         @PastOrPresent YearMonth endDate,
-        @Size(max = 2000) String description
+        @Size(max = 2000) String description,
+        // Added later: entries stored before have no "industry" in their JSON and read back as null
+        @Size(max = 100) String industry
 ) {
 
     public WorkExperience {
@@ -29,6 +31,7 @@ public record WorkExperience(
         company = Texts.trimToNull(company);
         location = Texts.trimToNull(location);
         description = Texts.trimToNull(description);
+        industry = Texts.trimToNull(industry);
     }
 
     @JsonIgnore

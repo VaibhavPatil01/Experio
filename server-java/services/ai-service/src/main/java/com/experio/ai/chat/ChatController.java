@@ -2,12 +2,16 @@ package com.experio.ai.chat;
 
 import com.experio.ai.quota.AiFeature;
 import com.experio.ai.quota.AiQuota;
+import com.experio.ai.quota.QuotaReservation;
 import com.experio.ai.quota.QuotaStatus;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
@@ -26,10 +30,14 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
- * The AI assistant ("RAG chat"). Everything here needs a token: conversations are personal, and every
+ * The AI assistant ("RAG chat"). Everything here except {@code /guest} needs a token: conversations are personal, and every
  * answer costs a Gemini call. The user always comes from the verified token's {@code sub}.
  */
 @RestController
@@ -114,6 +122,66 @@ class ChatController {
         return emitter;
     }
 
+    /** Answer the latest question again (the latest answer is replaced). Streams like {@link #ask}. */
+    @PostMapping(path = "/sessions/{sessionId}/messages/{messageId}/regenerate", version = "1")
+    SseEmitter regenerate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID sessionId, @PathVariable UUID messageId) {
+        ChatTurn turn = sessions.beginRegenerate(userId(jwt), sessionId, messageId);
+        SseEmitter emitter = new SseEmitter(properties.streamTimeout().toMillis());
+        executor.submit(() -> responder.answer(turn, new SseChatEventSink(emitter)));
+        return emitter;
+    }
+
+    /** Out of the bin (within 30 days of deleting it). */
+    @PutMapping(path = "/sessions/{sessionId}/restore", version = "1")
+    ChatSessionResponse restore(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID sessionId) {
+        return ChatSessionResponse.from(sessions.restore(userId(jwt), sessionId));
+    }
+
+    /** Keeps a conversation the user had as a guest (it lived in the browser) after signing in. */
+    @PostMapping(path = "/sessions/import", version = "1")
+    ResponseEntity<ChatSessionResponse> importConversation(@AuthenticationPrincipal Jwt jwt,
+                                                           @Valid @RequestBody ImportConversation body) {
+        ChatSession session = sessions.importConversation(userId(jwt), body.title(), body.messages().stream()
+                .map(message -> new ChatSessionService.ImportedMessage(message.role(), message.content()))
+                .toList());
+        return ResponseEntity
+                .created(ServletUriComponentsBuilder.fromCurrentContextPath()
+                        .path("/api/v1/ai/chat/sessions/{id}").buildAndExpand(session.id()).toUri())
+                .body(ChatSessionResponse.from(session));
+    }
+
+    /**
+     * Try the assistant without an account. Nothing is stored: the browser keeps the conversation and
+     * sends the latest messages with each question. The daily quota counts per client address.
+     */
+    @PostMapping(path = "/guest", version = "1")
+    SseEmitter askAsGuest(@Valid @RequestBody GuestQuestion body, HttpServletRequest request) {
+        QuotaReservation reservation = quota.reserve(guestKey(request.getRemoteAddr()), AiFeature.GUEST_CHAT);
+        List<GuestMessage> recent = body.history() == null ? List.of() : body.history();
+        List<ChatMessage> history = recent.subList(Math.max(0, recent.size() - properties.historyMessages()), recent.size())
+                .stream()
+                .map(message -> message.role() == ChatMessage.Role.USER
+                        ? ChatMessage.question(null, message.content().strip(), Instant.EPOCH)
+                        : ChatMessage.answer(null, message.content().strip(), ChatMessage.Status.COMPLETED,
+                                List.of(), null, null, null, Instant.EPOCH))
+                .toList();
+        SseEmitter emitter = new SseEmitter(properties.streamTimeout().toMillis());
+        executor.submit(() -> responder.answerGuest(body.content().strip(), history, reservation, new SseChatEventSink(emitter)));
+        return emitter;
+    }
+
+    /**
+     * The quota key of a guest: a UUID derived from the address (the quota store is keyed by user id).
+     * IPv6 counts per /64, the block one household or phone usually gets: otherwise a client could use
+     * a fresh address for every question.
+     */
+    static UUID guestKey(String address) {
+        String network = address.contains(":")
+                ? String.join(":", Arrays.copyOf(address.split(":"), 4))
+                : address;
+        return UUID.nameUUIDFromBytes(("guest:" + network).getBytes(StandardCharsets.UTF_8));
+    }
+
     /** Thumbs up / down on an answer ({@code null} removes the rating). Idempotent, hence PUT. */
     @PutMapping(path = "/sessions/{sessionId}/messages/{messageId}/feedback", version = "1")
     ResponseEntity<Void> rate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID sessionId,
@@ -153,5 +221,19 @@ class ChatController {
     }
 
     record RateAnswer(@Pattern(regexp = "LIKE|DISLIKE") String value) {
+    }
+
+    record ImportedMessage(@NotNull ChatMessage.Role role, @NotBlank @Size(max = 8000) String content) {
+    }
+
+    record ImportConversation(@Size(max = 120) String title,
+                              @NotEmpty @Size(max = 60) List<@NotNull @Valid ImportedMessage> messages) {
+    }
+
+    record GuestMessage(@NotNull ChatMessage.Role role, @NotBlank @Size(max = 8000) String content) {
+    }
+
+    record GuestQuestion(@NotBlank @Size(max = 4000) String content,
+                         @Size(max = 20) List<@NotNull @Valid GuestMessage> history) {
     }
 }

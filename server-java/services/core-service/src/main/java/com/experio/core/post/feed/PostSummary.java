@@ -40,7 +40,7 @@ public record PostSummary(
         boolean viewerIsAuthor = viewer != null && row.authorId() != null && row.authorId().equals(viewer.id());
         return new PostSummary(
                 row.id(),
-                AuthorView.of(row.authorId(), row.authorName(), row.anonymous(), viewerIsAuthor),
+                AuthorView.of(row.authorId(), row.authorName(), row.authorAvatarUrl(), row.anonymous(), viewerIsAuthor),
                 new CompanyView(row.companyId(), row.companyName(), row.companySlug()),
                 row.title(),
                 row.role(),

@@ -11,6 +11,7 @@ public record MyProfileResponse(
         UUID userId,
         String email,
         String displayName,
+        String avatarUrl,
         String headline,
         String about,
         String location,
@@ -27,6 +28,9 @@ public record MyProfileResponse(
         List<Project> projects,
         List<Award> awards,
         List<LanguageSkill> languages,
+        PersonalDetails personalDetails,
+        JobSearchDetails jobSearch,
+        ResumeFile resume,
         Instant updatedAt,
         long version
 ) {
@@ -37,6 +41,7 @@ public record MyProfileResponse(
                 profile.getUserId(),
                 user.getEmail(),
                 user.getDisplayName(),
+                user.getAvatarUrl(),
                 profile.getHeadline(),
                 profile.getAbout(),
                 profile.getLocation(),
@@ -53,6 +58,9 @@ public record MyProfileResponse(
                 profile.getProjects(),
                 profile.getAwards(),
                 profile.getLanguages(),
+                profile.getPersonalDetails(),
+                profile.getJobSearch(),
+                ResumeFile.of(profile),
                 profile.getUpdatedAt(),
                 profile.getVersion());
     }

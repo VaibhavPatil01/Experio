@@ -24,7 +24,7 @@ import java.util.UUID;
 class CommentQueryRepository {
 
     private static final String COLUMNS = """
-            SELECT c.id, c.post_id, c.parent_id, c.author_id, u.display_name AS author_name,
+            SELECT c.id, c.post_id, c.parent_id, c.author_id, u.display_name AS author_name, u.avatar_url AS author_avatar,
                    c.reply_to_user_id, ru.display_name AS reply_to_name, c.content,
                    c.upvote_count, c.downvote_count, c.score, c.reply_count,
                    c.edited_at, c.deleted_at, c.created_at,
@@ -165,6 +165,7 @@ class CommentQueryRepository {
                 rs.getObject("parent_id", UUID.class),
                 rs.getObject("author_id", UUID.class),
                 rs.getString("author_name"),
+                rs.getString("author_avatar"),
                 rs.getObject("reply_to_user_id", UUID.class),
                 rs.getString("reply_to_name"),
                 rs.getString("content"),

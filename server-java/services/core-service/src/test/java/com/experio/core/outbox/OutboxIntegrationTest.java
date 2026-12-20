@@ -262,7 +262,7 @@ class OutboxIntegrationTest {
 
     private static ProfileRequest profileNamed(String displayName) {
         return new ProfileRequest(displayName, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /** Stands in for the broker: records what was sent, and can be told to fail or to be slow. */

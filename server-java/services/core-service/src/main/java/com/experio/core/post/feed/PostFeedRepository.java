@@ -29,7 +29,7 @@ class PostFeedRepository {
                    p.difficulty, p.interview_result, p.rating, p.technologies, p.tags, p.is_anonymous,
                    p.upvote_count, p.downvote_count, p.score, p.comment_count, p.view_count, p.created_at,
                    c.id AS company_id, c.name AS company_name, c.slug AS company_slug,
-                   u.id AS author_id, u.display_name AS author_name""";
+                   u.id AS author_id, u.display_name AS author_name, u.avatar_url AS author_avatar""";
 
     private static final String FROM = """
 
@@ -144,6 +144,7 @@ class PostFeedRepository {
                 rs.getString("company_slug"),
                 rs.getObject("author_id", UUID.class),
                 rs.getString("author_name"),
+                rs.getString("author_avatar"),
                 rs.getObject("my_vote") == null ? null : rs.getInt("my_vote"),
                 rs.getBoolean("bookmarked"));
     }

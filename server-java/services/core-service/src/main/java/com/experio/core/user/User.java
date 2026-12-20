@@ -28,6 +28,9 @@ public class User {
 
     private String displayName;
 
+    /** Public URL of the profile picture (on the media storage), or null. Shown wherever the name is. */
+    private String avatarUrl;
+
     @Enumerated(EnumType.STRING)
     private Role role = Role.USER;
 
@@ -79,6 +82,15 @@ public class User {
      */
     public void removePassword() {
         this.passwordHash = null;
+    }
+
+    /** @param avatarUrl null removes the picture */
+    public void changeAvatar(String avatarUrl) {
+        this.avatarUrl = avatarUrl;
+    }
+
+    public String getAvatarUrl() {
+        return avatarUrl;
     }
 
     /** @param displayName already validated: trimmed, not blank, at most 100 characters */

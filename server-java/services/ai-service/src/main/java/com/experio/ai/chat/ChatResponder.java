@@ -1,6 +1,7 @@
 package com.experio.ai.chat;
 
 import com.experio.ai.quota.AiQuota;
+import com.experio.ai.quota.QuotaReservation;
 import com.experio.ai.search.PostSearchService;
 import com.experio.ai.search.RetrievedPost;
 import com.experio.ai.users.UserIndex;
@@ -137,6 +138,47 @@ class ChatResponder {
 
         // After the stream is closed: the reader does not wait for this
         summarizer.summarizeIfDue(sessionId);
+    }
+
+    record GuestStarted(int quotaRemaining) {
+    }
+
+    record GuestAnswer(String content, List<Citation> citations) {
+    }
+
+    /**
+     * A guest's question (no account): the same retrieval and model, but nothing is stored. The
+     * conversation lives in the browser, which sends the recent messages along. Never throws.
+     */
+    void answerGuest(String question, List<ChatMessage> history, QuotaReservation reservation, ChatEventSink sink) {
+        try {
+            if (!sink.send(START, new GuestStarted(reservation.remaining()))) {
+                quota.release(reservation);
+                return;
+            }
+            ChatPromptBuilder.ChatPrompt prompt = ChatPromptBuilder.build(null, null, history, sourcesFor(question),
+                    properties.sourcesMaxChars(), question);
+            Streamed streamed = stream(prompt.prompt(), sink);
+            if (streamed.text().isBlank()) {
+                quota.release(reservation);
+                if (streamed.outcome() != ChatMessage.Status.STOPPED) {
+                    sink.send(ERROR, new Failed("AI_UNAVAILABLE", "The assistant could not answer right now. Please try again.", null));
+                    sink.complete();
+                }
+                return;
+            }
+            switch (streamed.outcome()) {
+                case COMPLETED -> sink.send(DONE, new GuestAnswer(streamed.text(),
+                        CitationExtractor.extract(streamed.text(), prompt.sources())));
+                case FAILED -> sink.send(ERROR, new Failed("AI_UNAVAILABLE", "The answer was interrupted. Please try again.", null));
+                case STOPPED -> { /* nobody is listening any more */ }
+            }
+            sink.complete();
+        } catch (RuntimeException e) {
+            log.error("Guest chat answer failed", e);
+            sink.send(ERROR, new Failed("INTERNAL_ERROR", "Something went wrong. Please try again.", null));
+            sink.complete();
+        }
     }
 
     private ChatPromptBuilder.ChatPrompt buildPrompt(ChatTurn turn) {

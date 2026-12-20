@@ -1,6 +1,11 @@
 spring:
   application:
     name: core-service
+  servlet:
+    multipart:
+      # Profile picture (2 MB) and resume (5 MB) uploads; the exact limits are checked per endpoint
+      max-file-size: 6MB
+      max-request-size: 6MB
   mvc:
     apiversion:
       use:
@@ -169,6 +174,16 @@ experio:
           emails-uri: https://api.github.com/user/emails
           scopes: [read:user, user:email]
 
+
+  # Profile pictures and resumes. Same Cloudinary account as the Node app (Settings > API Keys).
+  # Without credentials, uploads answer 503 and everything else works.
+  media:
+    cloudinary:
+      cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+      api-key: ${CLOUDINARY_API_KEY:}
+      api-secret: ${CLOUDINARY_API_SECRET:}
+      api-base-url: https://api.cloudinary.com/v1_1
+      folder: ${CLOUDINARY_FOLDER:experio}
 
   jwt:
     issuer: experio-core
