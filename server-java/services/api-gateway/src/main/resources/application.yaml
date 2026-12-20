@@ -124,7 +124,31 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
+# Observability: same setup as core-service (see the comments there). This port is PUBLIC, so in the
+# Docker image /actuator is moved to its own unpublished port (MANAGEMENT_SERVER_PORT=9000). The
+# gateway starts the trace of every request and passes it on in the "traceparent" header.
 management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
   health:
     # Redis being down does not make the gateway unhealthy: rate limiting fails open, requests still
     # flow. Reporting DOWN would only make Kubernetes restart a gateway that works.

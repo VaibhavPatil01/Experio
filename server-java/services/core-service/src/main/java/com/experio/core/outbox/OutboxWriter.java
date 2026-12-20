@@ -25,11 +25,13 @@ import java.util.UUID;
 class OutboxWriter {
 
     private final OutboxRepository repository;
+    private final OutboxTracing tracing;
     private final JsonMapper jsonMapper;
     private final Clock clock;
 
-    OutboxWriter(OutboxRepository repository, JsonMapper jsonMapper, Clock clock) {
+    OutboxWriter(OutboxRepository repository, OutboxTracing tracing, JsonMapper jsonMapper, Clock clock) {
         this.repository = repository;
+        this.tracing = tracing;
         this.jsonMapper = jsonMapper;
         this.clock = clock;
     }
@@ -43,6 +45,8 @@ class OutboxWriter {
                 event.aggregateType(),
                 event.aggregateId(),
                 clock.instant(),
-                jsonMapper.writeValueAsString(event)));
+                jsonMapper.writeValueAsString(event),
+                // Same thread as the request: its trace is still current here
+                tracing.currentTraceParent()));
     }
 }

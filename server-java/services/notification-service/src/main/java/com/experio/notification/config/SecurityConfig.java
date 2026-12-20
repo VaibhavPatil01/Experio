@@ -31,7 +31,9 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/health/**").permitAll()
+                        // Operations endpoints. In containers they live on the management port (9000), which is never
+                        // published: only Docker health checks and Prometheus, inside the network, can reach them
+                        .requestMatchers("/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .requestMatchers("/error").permitAll()
                         // The WebSocket handshake cannot carry a bearer header; the token is checked on
                         // the STOMP CONNECT frame instead (StompAuthChannelInterceptor)

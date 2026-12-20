@@ -43,7 +43,9 @@ public class SecurityConfig {
                         // Rules are checked in order: "me" must be claimed before the public "*" pattern
                         .requestMatchers("/api/*/users/me/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/*/users/*/profile").permitAll()
-                        .requestMatchers("/actuator/health/**").permitAll()
+                        // Operations endpoints. In containers they live on the management port (9000), which is never
+                        // published: only Docker health checks and Prometheus, inside the network, can reach them
+                        .requestMatchers("/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated()
                 )

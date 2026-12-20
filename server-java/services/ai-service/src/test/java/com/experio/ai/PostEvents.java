@@ -1,6 +1,7 @@
 package com.experio.ai;
 
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.header.internals.RecordHeaders;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -30,6 +31,16 @@ public final class PostEvents {
                 .add("ce_time", bytes(Instant.now().toString()))
                 .add("content-type", bytes("application/json"));
         return record;
+    }
+
+    /**
+     * The same event again (same key, value and headers, so the same ce_id), as at-least-once delivery
+     * produces it. A new record object: a sent record's headers are read-only, and the traced
+     * KafkaTemplate adds a traceparent header to every record it sends.
+     */
+    public static ProducerRecord<String, String> redelivery(ProducerRecord<String, String> sent) {
+        return new ProducerRecord<>(sent.topic(), sent.partition(), sent.key(), sent.value(),
+                new RecordHeaders(sent.headers().toArray()).remove("traceparent"));
     }
 
     public static ProducerRecord<String, String> changed(String type, UUID postId, UUID authorId, long version, String title) {

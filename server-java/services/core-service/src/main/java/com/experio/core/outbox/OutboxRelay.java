@@ -1,6 +1,8 @@
 package com.experio.core.outbox;
 
 import com.experio.core.outbox.OutboxRepository.PendingEvent;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -25,17 +27,34 @@ public class OutboxRelay {
 
     private final OutboxRepository repository;
     private final OutboxMessageSender sender;
+    private final OutboxTracing tracing;
     private final OutboxProperties properties;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
+    private final Counter published;
+    private final Counter failed;
+    private final Counter parked;
 
-    OutboxRelay(OutboxRepository repository, OutboxMessageSender sender, OutboxProperties properties,
-                TransactionTemplate transactionTemplate, Clock clock) {
+    OutboxRelay(OutboxRepository repository, OutboxMessageSender sender, OutboxTracing tracing,
+                OutboxProperties properties, TransactionTemplate transactionTemplate, Clock clock,
+                MeterRegistry meters) {
         this.repository = repository;
         this.sender = sender;
+        this.tracing = tracing;
         this.properties = properties;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
+        // One counter, three outcomes: rate(...) per outcome shows the flow and the failure ratio
+        this.published = outcome(meters, "published");
+        this.failed = outcome(meters, "failed");
+        this.parked = outcome(meters, "parked");
+    }
+
+    private static Counter outcome(MeterRegistry meters, String outcome) {
+        return Counter.builder("experio.outbox.events")
+                .description("Outbox events handled by the relay, by outcome (failed = will be retried, parked = gave up)")
+                .tag("outcome", outcome)
+                .register(meters);
     }
 
     /** One relay run with the configured batch size. */
@@ -52,22 +71,24 @@ public class OutboxRelay {
      * @return the number of events published
      */
     int publishPending(int batchSize) {
-        Integer published = transactionTemplate.execute(status -> {
+        Integer total = transactionTemplate.execute(status -> {
             List<PendingEvent> batch = repository.claimBatch(batchSize, clock.instant());
             int sent = 0;
             for (PendingEvent event : batch) {
                 try {
-                    sender.send(event.message());
+                    // In the trace of the request that wrote the event, not a new unrelated one
+                    tracing.publishInTrace(event.message(), () -> sender.send(event.message()));
                 } catch (Exception e) {
                     recordFailure(event, e);
                     break;
                 }
                 repository.markPublished(event.id(), clock.instant());
+                published.increment();
                 sent++;
             }
             return sent;
         });
-        return published == null ? 0 : published;
+        return total == null ? 0 : total;
     }
 
     /** Deletes published events older than the retention period. */
@@ -86,12 +107,14 @@ public class OutboxRelay {
 
         if (attempts >= properties.maxAttempts()) {
             repository.markDead(event.id(), attempts, now, error);
+            parked.increment();
             // ERROR, not WARN: a parked event is lost to consumers until someone re-queues it
             log.error("Outbox event {} ({}) parked after {} failed attempts: {}",
                     event.message().eventId(), event.message().eventType(), attempts, error);
         } else {
             Instant next = now.plus(properties.backoffAfter(attempts));
             repository.markFailed(event.id(), attempts, next, error);
+            failed.increment();
             log.warn("Outbox event {} ({}) failed (attempt {}), retrying at {}: {}",
                     event.message().eventId(), event.message().eventType(), attempts, next, error);
         }

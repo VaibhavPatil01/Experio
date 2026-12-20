@@ -1,0 +1,24 @@
+# Prometheus PULLS metrics: every 15s it asks each target for its current values. A target that
+# does not answer gets up == 0, which is itself the most basic alert ("is the service there at all?").
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  # The four services, on their management port (9000, not published outside the compose network).
+  # Every series also carries application="<service>" (set in each service's application.yaml).
+  - job_name: experio
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - api-gateway:9000
+          - core-service:9000
+          - notification-service:9000
+          - ai-service:9000
+
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]

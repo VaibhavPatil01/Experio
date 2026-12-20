@@ -4,6 +4,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -26,7 +27,7 @@ class OutboxRepository {
 
     private static final String CLAIM = """
             SELECT o.id, o.event_id, o.event_type, o.aggregate_type, o.aggregate_id,
-                   o.occurred_at, o.payload::text AS payload, o.attempts
+                   o.occurred_at, o.payload::text AS payload, o.trace_parent, o.attempts
             FROM outbox_events o
             WHERE o.published_at IS NULL AND o.dead_at IS NULL
               AND o.next_attempt_at <= :now
@@ -53,8 +54,10 @@ class OutboxRepository {
 
     void append(OutboxMessage message) {
         jdbc.update("""
-                        INSERT INTO outbox_events (event_id, event_type, aggregate_type, aggregate_id, payload, occurred_at, next_attempt_at)
-                        VALUES (:eventId, :eventType, :aggregateType, :aggregateId, CAST(:payload AS jsonb), :occurredAt, :occurredAt)
+                        INSERT INTO outbox_events (event_id, event_type, aggregate_type, aggregate_id, payload, occurred_at,
+                                                   next_attempt_at, trace_parent)
+                        VALUES (:eventId, :eventType, :aggregateType, :aggregateId, CAST(:payload AS jsonb), :occurredAt,
+                                :occurredAt, :traceParent)
                         """,
                 new MapSqlParameterSource()
                         .addValue("eventId", message.eventId())
@@ -62,7 +65,8 @@ class OutboxRepository {
                         .addValue("aggregateType", message.aggregateType())
                         .addValue("aggregateId", message.aggregateId())
                         .addValue("payload", message.payload())
-                        .addValue("occurredAt", timestamp(message.occurredAt())));
+                        .addValue("occurredAt", timestamp(message.occurredAt()))
+                        .addValue("traceParent", message.traceParent(), Types.VARCHAR));
     }
 
     /** Must run inside a transaction: the row locks live until it ends. */
@@ -79,7 +83,8 @@ class OutboxRepository {
                         rs.getString("aggregate_type"),
                         rs.getObject("aggregate_id", UUID.class),
                         rs.getObject("occurred_at", OffsetDateTime.class).toInstant(),
-                        rs.getString("payload"))));
+                        rs.getString("payload"),
+                        rs.getString("trace_parent"))));
     }
 
     void markPublished(long id, Instant now) {

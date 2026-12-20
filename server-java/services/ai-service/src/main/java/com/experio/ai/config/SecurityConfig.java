@@ -29,7 +29,9 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/health/**").permitAll()
+                        // Operations endpoints. In containers they live on the management port (9000), which is never
+                        // published: only Docker health checks and Prometheus, inside the network, can reach them
+                        .requestMatchers("/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .requestMatchers("/error").permitAll()
                         // Public like the post feed; the gateway rate-limits them per IP (each search costs a Gemini call)
                         .requestMatchers(HttpMethod.GET, "/api/*/ai/search", "/api/*/ai/posts/*/similar").permitAll()

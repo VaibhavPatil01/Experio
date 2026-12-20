@@ -63,14 +63,18 @@ USER 10001:10001
 #    rest is left for metaspace, thread stacks and native memory (or the container is OOM-killed)
 #  - ExitOnOutOfMemoryError: a JVM out of heap is broken; exit, so the restart policy starts a fresh one
 # JAVA_TOOL_OPTIONS is read by the JVM itself, so compose or Kubernetes can override it without a rebuild.
+# MANAGEMENT_SERVER_PORT moves all of /actuator (health, metrics) off the application port: the app
+# port can be exposed to the world (the gateway's is), the management port is only for the platform.
 ENV SERVER_PORT=${PORT} \
+    MANAGEMENT_SERVER_PORT=9000 \
     JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError"
-EXPOSE ${PORT}
+EXPOSE ${PORT} 9000
 
-# For Docker and Compose (Kubernetes ignores this and uses its own probes). --start-interval checks
-# often while the app starts, so dependants can start as soon as it is up.
+# For Docker and Compose (Kubernetes ignores this and uses its own probes). Readiness, not liveness:
+# compose starts a dependant only once this service can serve (e.g. its database is reachable).
+# --start-interval checks often while the app starts, so dependants can start as soon as it is up.
 HEALTHCHECK --interval=15s --timeout=3s --retries=3 --start-period=90s --start-interval=3s \
-    CMD curl -fsS "http://localhost:${SERVER_PORT}/actuator/health" > /dev/null || exit 1
+    CMD curl -fsS "http://localhost:${MANAGEMENT_SERVER_PORT}/actuator/health/readiness" > /dev/null || exit 1
 
 # Exec form: java is PID 1 and receives SIGTERM directly, so Spring shuts down gracefully
 # (finishes requests, commits Kafka offsets) instead of being killed after the grace period.

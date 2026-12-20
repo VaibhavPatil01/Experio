@@ -2,6 +2,7 @@ package com.experio.ai.matching;
 
 import com.experio.ai.Await;
 import com.experio.ai.IntegrationTest;
+import com.experio.ai.PostEvents;
 import com.experio.ai.vector.VectorIndex;
 import com.jayway.jsonpath.JsonPath;
 import org.apache.kafka.clients.consumer.Consumer;
@@ -94,7 +95,7 @@ class PostMatchIntegrationTest {
         ProducerRecord<String, String> publish = published(post, UUID.randomUUID(), "Rounds " + w, postText, Instant.now());
 
         kafkaTemplate.send(publish).join();
-        kafkaTemplate.send(publish).join(); // at-least-once delivery: the same event again
+        kafkaTemplate.send(PostEvents.redelivery(publish)).join(); // at-least-once delivery: the same event again
 
         List<ConsumerRecord<String, String>> events = awaitEvents(post, 2);
         assertThat(events).extracting(e -> header(e, "ce_id")).containsOnly(PostMatchedEvent.eventIdFor(post).toString());

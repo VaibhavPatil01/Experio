@@ -3,6 +3,7 @@ package com.experio.ai.posts;
 import com.experio.ai.Await;
 import com.experio.ai.FakeEmbeddingModel;
 import com.experio.ai.IntegrationTest;
+import com.experio.ai.PostEvents;
 import io.qdrant.client.ConditionFactory;
 import io.qdrant.client.PointIdFactory;
 import io.qdrant.client.QdrantClient;
@@ -114,7 +115,7 @@ class PostIndexingIntegrationTest {
     void aRedeliveredEvent_doesNotCallGeminiAgain() {
         var event = changed(PUBLISHED, postId, authorId, 0, "Redelivered " + marker);
         send(event);
-        send(event); // at-least-once delivery: the same event again
+        send(PostEvents.redelivery(event)); // at-least-once delivery: the same event again
         send(changed(UPDATED, postId, authorId, 1, "Changed " + marker));
 
         Await.until(() -> embeddings.embeddingsContaining("Changed " + marker) == 1);

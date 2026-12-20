@@ -56,6 +56,10 @@ spring:
     admin:
       # Startup must not hang long when Kafka is down: the app keeps serving, the outbox just waits
       operation-timeout: 10s
+    template:
+      # Each send is a span, and the trace context travels in the record's "traceparent" header, so
+      # the consumers' spans join the trace of the request that caused the event
+      observation-enabled: true
 
   task:
     scheduling:
@@ -73,15 +77,56 @@ server:
   # anyone else they are ignored, so clients cannot spoof them.
   forward-headers-strategy: native
 
+# Observability. In the Docker image all of /actuator moves to its own port (MANAGEMENT_SERVER_PORT=9000),
+# which is never published: Prometheus and the health checks reach it, the internet does not.
 management:
+  endpoints:
+    web:
+      exposure:
+        # health: Docker/Kubernetes probes. prometheus: metrics for Prometheus to pull. info: build version
+        include: health,info,prometheus
   endpoint:
     health:
-      # Dev convenience: shows DB status in /actuator/health.
-      # Will be restricted once Spring Security is added.
+      # Component details (database up?) are fine to show: only the internal management port serves them
       show-details: always
+      # /actuator/health/liveness = "the process works, don't restart it"
+      # /actuator/health/readiness = "send me traffic"
+      probes:
+        enabled: true
+      group:
+        readiness:
+          # Without its database this service can answer nothing useful: not ready. Never put the
+          # database in liveness: a database outage would then restart every instance for nothing.
+          include: readinessState,db
   health:
     mail:
       enabled: false
+  metrics:
+    tags:
+      # Every metric carries the service name, so one query can compare or filter services
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        # Latency buckets: Prometheus can compute p95/p99 over all instances (histogram_quantile)
+        http.server.requests: true
+  otlp:
+    metrics:
+      export:
+        # Prometheus PULLS metrics from /actuator/prometheus. The OpenTelemetry starter would also
+        # push them over OTLP every minute, to a collector we don't run.
+        enabled: false
+  tracing:
+    sampling:
+      # Share of requests that are traced: 1.0 = all (fine locally), production typically 0.05-0.1
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  observations:
+    enable:
+      # Not traced: the outbox poll every second (one useless trace per poll) and the security filter
+      # chain's internal steps inside every request
+      tasks.scheduled: false
+      spring.security: false
+  # Where spans are sent: MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT, set by
+  # compose.observability.yaml. Not set = no exporter at all (and no "connection refused" log spam).
 
 experio:
   mail:
