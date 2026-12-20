@@ -1,0 +1,36 @@
+# CI for core-service: runs only when something it is built from changes (path filters), so a change in one
+# service does not rebuild and retest the other three.
+
+name: core-service
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'server-java/services/core-service/**'
+      # Shared by every service: the parent pom (versions, plugins) and the Maven wrapper
+      - 'server-java/pom.xml'
+      - 'server-java/mvnw'
+      - 'server-java/.mvn/**'
+      # The pipeline itself
+      - '.github/workflows/core-service.yml'
+      - '.github/workflows/java-service.yml'
+  pull_request:
+    paths: *paths
+  # Manual run from the Actions tab
+  workflow_dispatch:
+
+# A newer push to the same pull request cancels the run that is now outdated. Runs on main are never
+# cancelled: every commit there gets a complete result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/java-service.yml
+    with:
+      service: core-service
