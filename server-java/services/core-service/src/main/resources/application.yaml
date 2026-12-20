@@ -134,10 +134,40 @@ experio:
   auth:
     email-verification-url: ${EMAIL_VERIFICATION_URL:http://localhost:5173/verify-email}
     email-verification-ttl: 24h
+    password-reset-url: ${PASSWORD_RESET_URL:http://localhost:5173/reset-password}
+    password-reset-ttl: 30m
     refresh-token-ttl: 30d
     refresh-cookie:
       secure: ${REFRESH_COOKIE_SECURE:true}
       same-site: ${REFRESH_COOKIE_SAME_SITE:Strict}
+    # "Sign in with Google / GitHub" (authorization code flow with PKCE). A provider without a
+    # client id is switched off: its login URL answers 404.
+    oauth:
+      # Public address of the API (the gateway). Providers send the browser back to
+      # <this>/api/v1/auth/oauth/<provider>/callback: register exactly that URL with each provider.
+      # Configured, not taken from the request's Host header, which a client could forge.
+      redirect-base-url: ${OAUTH_REDIRECT_BASE_URL:http://localhost:8080}
+      # Where the browser lands afterwards. On success the refresh cookie is already set, so the
+      # frontend just calls POST /auth/refresh; no token ever travels in a URL.
+      success-url: ${OAUTH_SUCCESS_URL:http://localhost:5173/oauth/callback}
+      failure-url: ${OAUTH_FAILURE_URL:http://localhost:5173/login}
+      providers:
+        google:
+          client-id: ${GOOGLE_CLIENT_ID:}
+          client-secret: ${GOOGLE_CLIENT_SECRET:}
+          authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
+          token-uri: https://oauth2.googleapis.com/token
+          user-info-uri: https://openidconnect.googleapis.com/v1/userinfo
+          scopes: [openid, email, profile]
+        github:
+          client-id: ${GITHUB_CLIENT_ID:}
+          client-secret: ${GITHUB_CLIENT_SECRET:}
+          authorization-uri: https://github.com/login/oauth/authorize
+          token-uri: https://github.com/login/oauth/access_token
+          user-info-uri: https://api.github.com/user
+          # GitHub's profile email can be empty or unverified: the verified primary one comes from here
+          emails-uri: https://api.github.com/user/emails
+          scopes: [read:user, user:email]
 
 
   jwt:

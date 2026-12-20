@@ -35,7 +35,11 @@ public class SecurityConfig {
                                 "/api/*/auth/refresh",
                                 "/api/*/auth/logout",
                                 "/api/*/auth/verify-email",
-                                "/api/*/auth/resend-verification").permitAll()
+                                "/api/*/auth/resend-verification",
+                                "/api/*/auth/forgot-password",
+                                "/api/*/auth/reset-password").permitAll()
+                        // Browser redirects of "Sign in with Google/GitHub": no token exists yet
+                        .requestMatchers(HttpMethod.GET, "/api/*/auth/oauth/*", "/api/*/auth/oauth/*/callback").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/*/auth/jwks").permitAll()
                         // Reading posts is public; a valid token (if sent) still identifies the viewer
                         .requestMatchers(HttpMethod.GET, "/api/*/posts/**").permitAll()

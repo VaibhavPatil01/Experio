@@ -55,7 +55,7 @@ spring:
               uri: ${experio.services.core-url}
               order: 0
               predicates:
-                - Path=/api/*/auth/login,/api/*/auth/register,/api/*/auth/resend-verification,/api/*/auth/verify-email
+                - Path=/api/*/auth/login,/api/*/auth/register,/api/*/auth/resend-verification,/api/*/auth/verify-email,/api/*/auth/forgot-password,/api/*/auth/reset-password,/api/*/auth/oauth/**
               filters:
                 - name: RequestRateLimiter
                   args:

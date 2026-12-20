@@ -17,6 +17,7 @@ public enum ErrorCode {
     EMAIL_NOT_VERIFIED(HttpStatus.FORBIDDEN, "Email not verified", "Please verify your email address before logging in."),
     SESSION_EXPIRED(HttpStatus.UNAUTHORIZED, "Session expired", "Your session has expired. Please log in again."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found", "User not found."),
+    OAUTH_PROVIDER_NOT_FOUND(HttpStatus.NOT_FOUND, "Sign-in provider not available", "This sign-in option is not available."),
     // 403, not 401: the access token is valid, only the confirmation failed. A 401 would make the
     // frontend think the session expired and try to refresh it.
     PASSWORD_CONFIRMATION_FAILED(HttpStatus.FORBIDDEN, "Password confirmation failed",

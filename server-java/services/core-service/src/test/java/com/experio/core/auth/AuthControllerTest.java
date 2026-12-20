@@ -50,6 +50,7 @@ class AuthControllerTest {
     private LoginService loginService;
 
     @MockitoBean private SessionService sessionService;
+    @MockitoBean private PasswordResetService passwordResetService;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;

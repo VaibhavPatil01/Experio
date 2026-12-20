@@ -13,6 +13,10 @@ import java.time.Duration;
 public record AuthProperties(
         @NotBlank String emailVerificationUrl,
         @NotNull Duration emailVerificationTtl,
+        /* Frontend page the reset link opens; the token is added as ?token= */
+        @NotBlank String passwordResetUrl,
+        /* Short: a reset link is a key to the account, and mailboxes get read on other devices */
+        @NotNull Duration passwordResetTtl,
         @NotNull Duration refreshTokenTtl,
         @NotNull @Valid RefreshCookie refreshCookie
 ) {
