@@ -33,7 +33,13 @@ import java.lang.annotation.Target;
         "experio.ai.chat.summary-trigger=6",
         "experio.ai.chat.summary-keep-recent=2",
         "experio.ai.chat.stream-idle-timeout=2s",
-        "experio.ai.quota.daily-limits.chat=5"
+        "experio.ai.quota.daily-limits.chat=5",
+        "experio.ai.resume.source-min-similarity=0.2",
+        // The resume queue: poll often, give up on a hanging model call quickly, retry at once
+        "experio.ai.resume.poll-interval=100ms",
+        "experio.ai.resume.call-timeout=2s",
+        "experio.ai.resume.retry-delay=0s",
+        "experio.ai.quota.daily-limits.resume=4"
 })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)

@@ -9,6 +9,13 @@ spring:
     problemdetails:
       enabled: true
 
+  # Resume uploads: 5 MB per file (Node's limit too). Bigger requests are refused with 413 before
+  # anything is read into memory.
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
   # Own database (database per service); same local Postgres server, different database and user
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/experio_ai}
@@ -142,7 +149,28 @@ experio:
       stream-idle-timeout: 30s
       # Absolute limit for one streamed answer (the SSE connection is closed after it)
       stream-timeout: 3m
+    resume:
+      # Text limits: less than this is almost surely a scanned (image-only) PDF; more is cut off
+      min-text-chars: 200
+      max-text-chars: 20000
+      max-pdf-pages: 10
+      # Interview experiences that show what the target role/company actually asks for
+      sources: 4
+      source-min-similarity: 0.60
+      sources-max-chars: 15000
+      # Background worker: at most this many analyses at once per instance (protects Gemini's rate limit)
+      worker-concurrency: 2
+      poll-interval: 1s
+      # A claimed job must finish within its lease; after it expires another worker may retry it
+      lease: 3m
+      call-timeout: 120s
+      max-attempts: 2
+      # Pause before the next attempt (a rate-limited Gemini needs time, not an instant retry)
+      retry-delay: 15s
+      # The same resume + target within this window returns the earlier analysis (no new Gemini call)
+      reuse-window: 24h
     quota:
-      # Answers per user and UTC day (the Node app allowed 2 for its public demo). Protects the Gemini bill.
+      # Uses per user and UTC day (the Node app allowed 2 for its public demo). Protects the Gemini bill.
       daily-limits:
         chat: ${AI_CHAT_DAILY_LIMIT:20}
+        resume: ${AI_RESUME_DAILY_LIMIT:5}

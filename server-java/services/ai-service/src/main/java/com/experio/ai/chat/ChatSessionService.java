@@ -1,5 +1,7 @@
 package com.experio.ai.chat;
 
+import com.experio.ai.web.Cursors;
+
 import com.experio.ai.quota.AiFeature;
 import com.experio.ai.quota.AiQuota;
 import com.experio.ai.quota.QuotaReservation;

@@ -1,4 +1,4 @@
-package com.experio.ai.chat;
+package com.experio.ai.web;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -13,17 +13,17 @@ import java.util.function.Function;
  * Opaque pagination cursors: Base64 of the sort key. Opaque, so clients cannot build or depend on them,
  * and the sort key can change later without breaking anyone.
  */
-final class Cursors {
+public final class Cursors {
 
     private Cursors() {
     }
 
-    static String encode(String position) {
+    public static String encode(String position) {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(position.getBytes(StandardCharsets.UTF_8));
     }
 
     /** @return null for "no cursor" (first page); 400 INVALID_CURSOR for anything unreadable */
-    static <T> T decode(String cursor, int parts, Function<String[], T> parser) {
+    public static <T> T decode(String cursor, int parts, Function<String[], T> parser) {
         if (cursor == null || cursor.isBlank()) {
             return null;
         }
@@ -39,7 +39,7 @@ final class Cursors {
         }
     }
 
-    static class InvalidCursorException extends ErrorResponseException {
+    public static class InvalidCursorException extends ErrorResponseException {
 
         InvalidCursorException() {
             super(HttpStatus.BAD_REQUEST, problem(), null);

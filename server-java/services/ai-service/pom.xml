@@ -50,6 +50,12 @@
 			<scope>runtime</scope>
 		</dependency>
 
+		<!-- Text extraction from uploaded PDF resumes (DOCX is read with the JDK's own zip + StAX) -->
+		<dependency>
+			<groupId>org.apache.pdfbox</groupId>
+			<artifactId>pdfbox</artifactId>
+		</dependency>
+
 		<!-- Daily AI quota per user: atomic counters with expiry -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

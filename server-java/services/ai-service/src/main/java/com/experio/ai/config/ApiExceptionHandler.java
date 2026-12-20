@@ -47,7 +47,7 @@ class ApiExceptionHandler {
     @ExceptionHandler(QuotaExceededException.class)
     ResponseEntity<ProblemDetail> quotaExceeded(QuotaExceededException e) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
-                "You have used today's " + e.limit() + " AI answers. The quota resets at midnight UTC.");
+                "You have used today's " + e.limit() + " " + e.feature().label() + ". The quota resets at midnight UTC.");
         problem.setTitle("Daily AI quota used up");
         problem.setProperty("code", "DAILY_AI_QUOTA_EXCEEDED");
         problem.setProperty("limit", e.limit());
