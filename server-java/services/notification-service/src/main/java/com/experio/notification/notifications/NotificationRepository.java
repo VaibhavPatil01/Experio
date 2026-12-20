@@ -85,6 +85,14 @@ public class NotificationRepository {
         return statement.query(ROW_MAPPER).list();
     }
 
+    /** Filtered by recipient too: someone else's id finds nothing (404, not 403: no hint it exists). */
+    boolean delete(UUID id, UUID recipientId) {
+        return jdbc.sql("DELETE FROM notifications WHERE id = :id AND recipient_id = :recipientId")
+                .param("id", id)
+                .param("recipientId", recipientId)
+                .update() == 1;
+    }
+
     long unreadCount(UUID recipientId) {
         return jdbc.sql("SELECT count(*) FROM notifications WHERE recipient_id = :recipientId AND read_at IS NULL")
                 .param("recipientId", recipientId)

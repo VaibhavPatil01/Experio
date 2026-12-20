@@ -207,6 +207,23 @@ class ResumeApiIntegrationTest {
                 .query(Long.class).single()).isZero();
     }
 
+    @Test
+    void aFailedAnalysis_canBeRetried_withTheSameTarget_andOnlyWhenItFailed() throws Exception {
+        UUID failed = insertProcessing(3, null, "Backend Engineer " + w);
+        jdbc.sql("UPDATE resume_analyses SET status = 'FAILED', error_code = 'AI_UNAVAILABLE', lease_until = NULL WHERE id = :id")
+                .param("id", failed).update();
+
+        String retried = id(mockMvc.perform(post("/api/v1/ai/resume/analyses/{id}/retry", failed).with(as(user)))
+                .andExpect(status().is2xxSuccessful()));
+
+        assertThat(retried).isNotEqualTo(failed.toString());
+        assertThat(jdbc.sql("SELECT target_role FROM resume_analyses WHERE id = :id").param("id", UUID.fromString(retried))
+                .query(String.class).single()).isEqualTo("Backend Engineer " + w);
+        mockMvc.perform(post("/api/v1/ai/resume/analyses/{id}/retry", retried).with(as(user)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RESUME_ANALYSIS_NOT_FAILED"));
+    }
+
     // ---------------------------------------------------------------- the same request again
 
     @Test

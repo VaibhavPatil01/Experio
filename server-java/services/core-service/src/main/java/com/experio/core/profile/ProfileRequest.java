@@ -37,7 +37,10 @@ public record ProfileRequest(
         @Size(max = 20) List<@NotNull @Valid Certification> certifications,
         @Size(max = 20) List<@NotNull @Valid Project> projects,
         @Size(max = 20) List<@NotNull @Valid Award> awards,
-        @Size(max = 10) List<@NotNull @Valid LanguageSkill> languages
+        @Size(max = 10) List<@NotNull @Valid LanguageSkill> languages,
+        // Owner-only sections (never shown to others); null clears them, like every other field
+        @Valid PersonalDetails personalDetails,
+        @Valid JobSearchDetails jobSearch
 ) {
 
     public ProfileRequest {

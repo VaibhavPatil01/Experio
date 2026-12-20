@@ -70,6 +70,12 @@ class ResumeController {
         return respond(submission);
     }
 
+    /** A failed analysis, again with the same target: the "Retry" button. 409 unless it failed. */
+    @PostMapping(path = "/analyses/{id}/retry", version = "1")
+    ResponseEntity<ResumeResponses.Analysis> retry(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return respond(service.retry(userId(jwt), id));
+    }
+
     @GetMapping(path = "/analyses", version = "1")
     ResumeResponses.Page list(@AuthenticationPrincipal Jwt jwt,
                               @RequestParam(required = false) @Min(1) @Max(50) Integer limit,

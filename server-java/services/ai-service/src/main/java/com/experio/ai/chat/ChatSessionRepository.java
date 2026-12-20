@@ -51,7 +51,7 @@ class ChatSessionRepository {
     }
 
     Optional<ChatSession> findOwned(UUID id, UUID userId) {
-        return jdbc.sql("SELECT * FROM chat_sessions WHERE id = :id AND user_id = :userId")
+        return jdbc.sql("SELECT * FROM chat_sessions WHERE id = :id AND user_id = :userId AND deleted_at IS NULL")
                 .param("id", id)
                 .param("userId", userId)
                 .query(ROW_MAPPER)
@@ -73,7 +73,7 @@ class ChatSessionRepository {
      * @param titleContains optional case-insensitive search in titles
      */
     List<ChatSession> page(UUID userId, String titleContains, ChatSessionCursor after, int limit) {
-        String sql = "SELECT * FROM chat_sessions WHERE user_id = :userId"
+        String sql = "SELECT * FROM chat_sessions WHERE user_id = :userId AND deleted_at IS NULL"
                 + (titleContains != null ? " AND title ILIKE :pattern ESCAPE '\\'" : "")
                 + (after != null ? " AND (pinned, updated_at, id) < (:afterPinned, :afterUpdatedAt, :afterId)" : "")
                 + " ORDER BY pinned DESC, updated_at DESC, id DESC LIMIT :limit";
@@ -98,7 +98,7 @@ class ChatSessionRepository {
         return jdbc.sql("""
                         UPDATE chat_sessions
                         SET title = coalesce(:title, title), pinned = coalesce(:pinned, pinned)
-                        WHERE id = :id AND user_id = :userId
+                        WHERE id = :id AND user_id = :userId AND deleted_at IS NULL
                         RETURNING *
                         """)
                 .param("id", id)
@@ -109,12 +109,34 @@ class ChatSessionRepository {
                 .optional();
     }
 
-    /** A real delete; the messages go with it (ON DELETE CASCADE). */
-    boolean delete(UUID id, UUID userId) {
-        return jdbc.sql("DELETE FROM chat_sessions WHERE id = :id AND user_id = :userId")
+    /** Into the bin: hidden everywhere, restorable until {@link #purgeDeletedBefore} removes it. */
+    boolean delete(UUID id, UUID userId, Instant now) {
+        return jdbc.sql("UPDATE chat_sessions SET deleted_at = :now WHERE id = :id AND user_id = :userId AND deleted_at IS NULL")
                 .param("id", id)
                 .param("userId", userId)
+                .param("now", timestamp(now))
                 .update() == 1;
+    }
+
+    /** Only from the bin, and only while it is still there (deleted after {@code cutoff}). */
+    Optional<ChatSession> restore(UUID id, UUID userId, Instant cutoff) {
+        return jdbc.sql("""
+                        UPDATE chat_sessions SET deleted_at = NULL
+                        WHERE id = :id AND user_id = :userId AND deleted_at IS NOT NULL AND deleted_at > :cutoff
+                        RETURNING *
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .param("cutoff", timestamp(cutoff))
+                .query(ROW_MAPPER)
+                .optional();
+    }
+
+    /** For good; the messages go with them (ON DELETE CASCADE). */
+    int purgeDeletedBefore(Instant cutoff) {
+        return jdbc.sql("DELETE FROM chat_sessions WHERE deleted_at < :cutoff")
+                .param("cutoff", timestamp(cutoff))
+                .update();
     }
 
     /** A new message: the conversation moves to the top, and gets a title if it has none yet. */

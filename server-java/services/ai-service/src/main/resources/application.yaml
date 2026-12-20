@@ -104,6 +104,9 @@ spring:
 
 server:
   port: ${SERVER_PORT:8083}
+  # Behind the gateway: the client's address comes from X-Forwarded-For, trusted only when the direct
+  # caller is on an internal network (the gateway). Guest chat quotas are per client address.
+  forward-headers-strategy: native
 
 # Observability: same setup as core-service (see the comments there). In the Docker image /actuator
 # is on its own unpublished port, MANAGEMENT_SERVER_PORT=9000. Spring AI adds its own metrics and
@@ -224,3 +227,5 @@ experio:
       daily-limits:
         chat: ${AI_CHAT_DAILY_LIMIT:20}
         resume: ${AI_RESUME_DAILY_LIMIT:5}
+        # Without an account: per client address (shared by everyone behind one office NAT, so small)
+        guest-chat: ${AI_GUEST_CHAT_DAILY_LIMIT:3}

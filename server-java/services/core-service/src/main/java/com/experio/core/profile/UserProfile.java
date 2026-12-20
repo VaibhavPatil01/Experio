@@ -81,6 +81,19 @@ public class UserProfile {
     @JdbcTypeCode(SqlTypes.JSON)
     private List<LanguageSkill> languages = new ArrayList<>();
 
+    /** Private: only ever returned to the owner. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    private PersonalDetails personalDetails;
+
+    /** Private: only ever returned to the owner. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    private JobSearchDetails jobSearch;
+
+    /** Private: the file may hold the phone number and address. */
+    private String resumeUrl;
+
+    private String resumeFileName;
+
     @CreationTimestamp
     private Instant createdAt;
 
@@ -121,7 +134,36 @@ public class UserProfile {
         this.projects = new ArrayList<>(request.projects());
         this.awards = new ArrayList<>(request.awards());
         this.languages = new ArrayList<>(request.languages());
+        this.personalDetails = request.personalDetails();
+        this.jobSearch = request.jobSearch();
         this.updatedAt = now;
+    }
+
+    /** Set by the upload endpoint, not by the profile form. */
+    void attachResume(String url, String fileName, Instant now) {
+        this.resumeUrl = url;
+        this.resumeFileName = fileName;
+        this.updatedAt = now;
+    }
+
+    void removeResume(Instant now) {
+        attachResume(null, null, now);
+    }
+
+    public PersonalDetails getPersonalDetails() {
+        return personalDetails;
+    }
+
+    public JobSearchDetails getJobSearch() {
+        return jobSearch;
+    }
+
+    public String getResumeUrl() {
+        return resumeUrl;
+    }
+
+    public String getResumeFileName() {
+        return resumeFileName;
     }
 
     public UUID getUserId() {

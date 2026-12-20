@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -85,6 +86,24 @@ class NotificationApiIntegrationTest {
         // Someone else's inbox is untouched
         mockMvc.perform(get("/api/v1/notifications/unread-count").with(as(someoneElse)))
                 .andExpect(jsonPath("$.count").value(1));
+    }
+
+    @Test
+    void delete_removesOnlyMyOwnNotification_andUpdatesTheUnreadCount() throws Exception {
+        UUID owner = UUID.randomUUID();
+        Notification mine = add(owner, 1);
+        Notification other = add(owner, 2);
+        Notification theirs = repository.page(someoneElse, false, null, 1).getFirst();
+
+        mockMvc.perform(delete("/api/v1/notifications/" + theirs.id()).with(as(owner)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOTIFICATION_NOT_FOUND"));
+        mockMvc.perform(delete("/api/v1/notifications/" + mine.id()).with(as(owner))).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/v1/notifications/" + mine.id()).with(as(owner))).andExpect(status().isNotFound());
+
+        assertThat(repository.page(owner, false, null, 10)).extracting(Notification::id).containsExactly(other.id());
+        assertThat(repository.unreadCount(owner)).isEqualTo(1);
+        assertThat(repository.unreadCount(someoneElse)).isEqualTo(1);
     }
 
     @Test

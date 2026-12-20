@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -22,6 +23,7 @@ class ChatSessionService {
 
     static final int DEFAULT_PAGE_SIZE = 20;
     static final int DEFAULT_MESSAGE_PAGE_SIZE = 50;
+    static final Duration BIN_RETENTION = Duration.ofDays(30);
 
     private final ChatSessionRepository sessions;
     private final ChatMessageRepository messages;
@@ -68,9 +70,69 @@ class ChatSessionService {
                 .orElseThrow(ChatNotFoundException::session);
     }
 
+    /** Into the bin: restorable for {@link #BIN_RETENTION}, then {@link ChatBinPurger} removes it for good. */
     void delete(UUID userId, UUID sessionId) {
-        if (!sessions.delete(sessionId, userId)) {
+        if (!sessions.delete(sessionId, userId, clock.instant())) {
             throw ChatNotFoundException.session();
+        }
+    }
+
+    ChatSession restore(UUID userId, UUID sessionId) {
+        return sessions.restore(sessionId, userId, clock.instant().minus(BIN_RETENTION))
+                .orElseThrow(ChatNotFoundException::session);
+    }
+
+    /**
+     * Saves a conversation held by the browser (a guest chats without an account, the history lives
+     * in localStorage) as a normal conversation, once the guest has signed in. No model call, no quota.
+     */
+    ChatSession importConversation(UUID userId, String title, List<ImportedMessage> imported) {
+        deletedUsers.requireActive(userId);
+        Instant now = clock.instant();
+        String firstQuestion = imported.stream().filter(m -> m.role() == ChatMessage.Role.USER)
+                .map(ImportedMessage::content).findFirst().orElse(null);
+        ChatSession session = new ChatSession(UUID.randomUUID(), userId, blankToNull(title), false, null, 0, now, now);
+        transaction.executeWithoutResult(status -> {
+            sessions.insert(session);
+            for (ImportedMessage message : imported) {
+                messages.insert(message.role() == ChatMessage.Role.USER
+                        ? ChatMessage.question(session.id(), message.content().strip(), now)
+                        : ChatMessage.answer(session.id(), message.content().strip(), ChatMessage.Status.COMPLETED,
+                                List.of(), null, null, null, now));
+            }
+            sessions.touch(session.id(), now, firstQuestion == null ? null : ChatTitles.fromFirstMessage(firstQuestion));
+        });
+        return get(userId, session.id());
+    }
+
+    record ImportedMessage(ChatMessage.Role role, String content) {
+    }
+
+    /**
+     * "Regenerate": the latest answer is removed and its question answered again. Only the latest, so
+     * the conversation stays a straight line (no branches of alternative answers to keep apart), and
+     * only one not yet folded into the summary.
+     */
+    ChatTurn beginRegenerate(UUID userId, UUID sessionId, UUID answerId) {
+        ChatSession session = get(userId, sessionId);
+        ChatMessage latest = messages.latest(sessionId).orElseThrow(ChatNotFoundException::answer);
+        if (!latest.id().equals(answerId) || latest.role() != ChatMessage.Role.ASSISTANT
+                || latest.seq() <= session.summarizedThrough()) {
+            throw ChatConflictException.notRegeneratable();
+        }
+        ChatMessage question = messages.questionBefore(sessionId, latest.seq())
+                .orElseThrow(ChatConflictException::notRegeneratable);
+
+        QuotaReservation reservation = quota.reserve(userId, AiFeature.CHAT);
+        try {
+            // Two clicks at once: only the one that really deletes the answer goes on
+            if (!messages.delete(sessionId, answerId)) {
+                throw ChatConflictException.notRegeneratable();
+            }
+            return new ChatTurn(session, question, reservation);
+        } catch (RuntimeException e) {
+            quota.release(reservation);
+            throw e;
         }
     }
 

@@ -35,6 +35,8 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         // Public like the post feed; the gateway rate-limits them per IP (each search costs a Gemini call)
                         .requestMatchers(HttpMethod.GET, "/api/*/ai/search", "/api/*/ai/posts/*/similar").permitAll()
+                        // Try the assistant without an account: stricter daily quota per client address
+                        .requestMatchers(HttpMethod.POST, "/api/*/ai/chat/guest").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
         return http.build();

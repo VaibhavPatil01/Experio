@@ -97,7 +97,7 @@ public record PostResponse(
      * Who wrote the post, as other people may see it.
      * id is null whenever the real author must not be revealed.
      */
-    public record AuthorView(UUID id, String displayName) {
+    public record AuthorView(UUID id, String displayName, String avatarUrl) {
 
         static final String ANONYMOUS = "Anonymous";
         static final String DELETED = "Deleted user";
@@ -105,19 +105,19 @@ public record PostResponse(
         static AuthorView of(Post post, boolean viewerIsAuthor) {
             User author = post.getAuthor();
             return author == null
-                    ? of(null, null, post.isAnonymous(), viewerIsAuthor)
-                    : of(author.getId(), author.getDisplayName(), post.isAnonymous(), viewerIsAuthor);
+                    ? of(null, null, null, post.isAnonymous(), viewerIsAuthor)
+                    : of(author.getId(), author.getDisplayName(), author.getAvatarUrl(), post.isAnonymous(), viewerIsAuthor);
         }
 
-        /** The single masking rule, shared by the post detail and the feed. */
-        public static AuthorView of(UUID authorId, String displayName, boolean anonymousPost, boolean viewerIsAuthor) {
+        /** The single masking rule, shared by the post detail, the feed and comments. A hidden author has no picture either. */
+        public static AuthorView of(UUID authorId, String displayName, String avatarUrl, boolean anonymousPost, boolean viewerIsAuthor) {
             if (authorId == null) {
-                return new AuthorView(null, DELETED);
+                return new AuthorView(null, DELETED, null);
             }
             if (anonymousPost && !viewerIsAuthor) {
-                return new AuthorView(null, ANONYMOUS);
+                return new AuthorView(null, ANONYMOUS, null);
             }
-            return new AuthorView(authorId, displayName);
+            return new AuthorView(authorId, displayName, avatarUrl);
         }
     }
 

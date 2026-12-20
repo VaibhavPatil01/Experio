@@ -50,6 +50,18 @@ class NotificationService {
         events.publishEvent(new NotificationsRead(recipientId));
     }
 
+    /**
+     * Only the recipient can delete. Deleting an unread one changes the badge, so the other open tabs
+     * are told (the same event as "read": it pushes the new unread count).
+     */
+    @Transactional
+    void delete(UUID notificationId, UUID recipientId) {
+        if (!repository.delete(notificationId, recipientId)) {
+            throw new NotificationNotFoundException();
+        }
+        events.publishEvent(new NotificationsRead(recipientId));
+    }
+
     @Transactional
     void markAllRead(UUID recipientId) {
         if (repository.markAllRead(recipientId, clock.instant()) > 0) {

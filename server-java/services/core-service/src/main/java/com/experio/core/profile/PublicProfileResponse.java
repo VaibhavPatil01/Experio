@@ -13,6 +13,7 @@ import java.util.UUID;
 public record PublicProfileResponse(
         UUID userId,
         String displayName,
+        String avatarUrl,
         Instant memberSince,
         String headline,
         String about,
@@ -35,6 +36,7 @@ public record PublicProfileResponse(
         return new PublicProfileResponse(
                 profile.getUserId(),
                 user.getDisplayName(),
+                user.getAvatarUrl(),
                 user.getCreatedAt(),
                 profile.getHeadline(),
                 profile.getAbout(),

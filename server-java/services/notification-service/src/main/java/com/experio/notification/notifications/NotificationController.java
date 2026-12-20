@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -47,6 +48,12 @@ class NotificationController {
     @PutMapping(path = "/{id}/read", version = "1")
     ResponseEntity<Void> markRead(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         service.markRead(id, userId(jwt));
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping(path = "/{id}", version = "1")
+    ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        service.delete(id, userId(jwt));
         return ResponseEntity.noContent().build();
     }
 

@@ -41,9 +41,9 @@ public record CommentView(
         boolean viewerModerates = viewer != null && (viewer.admin() || viewer.id().equals(post.postAuthorId()));
 
         AuthorView author = deleted ? null
-                : AuthorView.of(row.authorId(), row.authorName(), post.hidesIdentityOf(row.authorId()), viewerIsAuthor);
+                : AuthorView.of(row.authorId(), row.authorName(), row.authorAvatarUrl(), post.hidesIdentityOf(row.authorId()), viewerIsAuthor);
         AuthorView replyTo = row.replyToUserId() == null ? null
-                : AuthorView.of(row.replyToUserId(), row.replyToName(), post.hidesIdentityOf(row.replyToUserId()),
+                : AuthorView.of(row.replyToUserId(), row.replyToName(), null, post.hidesIdentityOf(row.replyToUserId()),
                         viewer != null && row.replyToUserId().equals(viewer.id()));
 
         return new CommentView(
