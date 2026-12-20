@@ -47,4 +47,14 @@ public class KafkaConsumerConfig {
                 .map(name -> TopicBuilder.name(name).partitions(1).replicas(topics.replicationFactor()).build())
                 .toArray(NewTopic[]::new));
     }
+
+    /**
+     * The topic this service publishes to; the owner (producer) creates it, like core-service does for
+     * its topics. 3 partitions, keyed by post id: one post's events stay in order, different posts
+     * are consumed in parallel.
+     */
+    @Bean
+    NewTopic aiEventsTopic(KafkaTopicProperties topics) {
+        return TopicBuilder.name(topics.aiEventsTopic()).partitions(3).replicas(topics.replicationFactor()).build();
+    }
 }

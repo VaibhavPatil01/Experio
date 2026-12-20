@@ -51,6 +51,20 @@ public final class PostEvents {
                 "Two rounds about Kafka consumer groups and Spring Boot transactions.");
     }
 
+    /** A post written at {@code createdAt}: matching only announces recent posts. */
+    public static ProducerRecord<String, String> published(UUID postId, UUID authorId, String title, String contentText,
+                                                           Instant createdAt) {
+        return record(postId.toString(), PUBLISHED, snapshot(postId, authorId, 0, title, contentText)
+                .replace("2026-12-01T08:30:00Z", createdAt.toString()));
+    }
+
+    /** An edit of a post written at {@code createdAt} (an edit keeps the original creation time). */
+    public static ProducerRecord<String, String> updated(UUID postId, UUID authorId, long version, String title,
+                                                         String contentText, Instant createdAt) {
+        return record(postId.toString(), UPDATED, snapshot(postId, authorId, version, title, contentText)
+                .replace("2026-12-01T08:30:00Z", createdAt.toString()));
+    }
+
     public static String snapshot(UUID postId, UUID authorId, long version, String title, String contentText) {
         return """
                 {"post":{

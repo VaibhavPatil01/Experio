@@ -1,6 +1,7 @@
 package com.experio.ai.posts;
 
 import com.experio.ai.events.EventRecords;
+import com.experio.ai.matching.PostMatchNotifier;
 import com.experio.ai.vector.VectorIndex;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
@@ -12,7 +13,8 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.UUID;
 
 /**
- * Keeps the post index in sync with core-service.
+ * Keeps the post index in sync with core-service, and announces newly published posts to the users
+ * whose profile matches them ({@link PostMatchNotifier}).
  * <p>
  * No inbox table here (unlike notification-service): every operation is idempotent by nature.
  * Upserting a point under the post id twice leaves one point, deleting twice deletes once, and the
@@ -27,10 +29,12 @@ class PostEventsConsumer {
     private static final Logger log = LoggerFactory.getLogger(PostEventsConsumer.class);
 
     private final PostIndex index;
+    private final PostMatchNotifier matchNotifier;
     private final JsonMapper jsonMapper;
 
-    PostEventsConsumer(PostIndex index, JsonMapper jsonMapper) {
+    PostEventsConsumer(PostIndex index, PostMatchNotifier matchNotifier, JsonMapper jsonMapper) {
         this.index = index;
+        this.matchNotifier = matchNotifier;
         this.jsonMapper = jsonMapper;
     }
 
@@ -43,6 +47,11 @@ class PostEventsConsumer {
                 EventRecords.requireKey(record, post.postId());
                 VectorIndex.Outcome outcome = index.upsert(post);
                 log.debug("{} post {} v{}: {}", type, post.postId(), post.version(), outcome);
+                // Only a new post is news; an edit must not notify the same users again. Runs even when
+                // the upsert was UNCHANGED: a redelivery may be the retry of a failed announcement.
+                if (PostEventPayloads.PUBLISHED.equals(type)) {
+                    matchNotifier.postPublished(post);
+                }
             }
             case PostEventPayloads.DELETED -> {
                 UUID postId = jsonMapper.readValue(record.value(), PostEventPayloads.PostDeleted.class).validated();

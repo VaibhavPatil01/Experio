@@ -14,6 +14,7 @@ import org.testcontainers.utility.DockerImageName;
 public class TestcontainersConfiguration {
 
     public static final String COMMENT_EVENTS = "experio.comment.events";
+    public static final String AI_EVENTS = "experio.ai.events";
 
     @Bean
     @ServiceConnection
@@ -31,5 +32,11 @@ public class TestcontainersConfiguration {
     @Bean
     NewTopic commentEventsTopic() {
         return TopicBuilder.name(COMMENT_EVENTS).partitions(3).replicas(1).build();
+    }
+
+    /** Created by ai-service in real environments. */
+    @Bean
+    NewTopic aiEventsTopic() {
+        return TopicBuilder.name(AI_EVENTS).partitions(3).replicas(1).build();
     }
 }

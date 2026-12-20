@@ -118,6 +118,8 @@ experio:
   kafka:
     post-events-topic: experio.post.events
     user-events-topic: experio.user.events
+    # Owned by ai-service: "post.matched.v1" (read by notification-service)
+    ai-events-topic: experio.ai.events
     # e.g. experio.post.events.ai-service.dlt
     dead-letter-suffix: .ai-service.dlt
     replication-factor: ${KAFKA_REPLICATION_FACTOR:1}
@@ -169,6 +171,19 @@ experio:
       retry-delay: 15s
       # The same resume + target within this window returns the earlier analysis (no new Gemini call)
       reuse-window: 24h
+    matching:
+      # "A new post matches your profile" notifications, computed when a post is published
+      enabled: ${AI_POST_MATCHING_ENABLED:true}
+      # Profile-to-post similarity needed to notify. The Node app's value: halfway between the
+      # 0% (0.60) and 100% (0.75) marks of the match scale, i.e. at least a "50% match".
+      min-similarity: 0.675
+      # At most this many users per post (the best matches): keeps one event small and bounds the load
+      max-recipients: 500
+      # Older posts never notify. When the consumer group is new (first deployment, a reset) Kafka
+      # replays every post ever published; without this, users would get a flood of old "new" posts.
+      max-post-age: 3d
+      # How long publishing the event to Kafka may take before the post event is retried
+      send-timeout: 10s
     quota:
       # Uses per user and UTC day (the Node app allowed 2 for its public demo). Protects the Gemini bill.
       daily-limits:

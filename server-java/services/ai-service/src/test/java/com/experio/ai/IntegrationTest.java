@@ -29,6 +29,8 @@ import java.lang.annotation.Target;
         "experio.ai.search.match-floor=0.0",
         "experio.ai.search.match-ceiling=0.5",
         "experio.ai.chat.source-min-similarity=0.2",
+        // Measured with the fake: a profile sharing a post's topic scores ~0.55, unrelated ones <= 0.32
+        "experio.ai.matching.min-similarity=0.45",
         // Small numbers, so tests reach the limits quickly
         "experio.ai.chat.summary-trigger=6",
         "experio.ai.chat.summary-keep-recent=2",

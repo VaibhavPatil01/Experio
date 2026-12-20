@@ -111,7 +111,7 @@ class NotificationApiIntegrationTest {
 
     private Notification add(UUID recipient, int minutesAfterBase) {
         Notification notification = new Notification(UUID.randomUUID(), recipient, NotificationType.POST_COMMENTED,
-                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null,
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID(), null,
                 base.plusSeconds(60L * minutesAfterBase));
         repository.insertIfAbsent(notification);
         return notification;

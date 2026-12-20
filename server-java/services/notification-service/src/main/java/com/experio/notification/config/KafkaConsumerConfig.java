@@ -6,6 +6,7 @@ import org.apache.kafka.common.TopicPartition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
@@ -32,7 +33,7 @@ public class KafkaConsumerConfig {
     DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<String, String> kafkaTemplate, KafkaTopicProperties topics) {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate,
                 // partition -1: let Kafka choose, so the DLT does not need as many partitions as the source
-                (record, exception) -> new TopicPartition(topics.deadLetterTopic(), -1));
+                (record, exception) -> new TopicPartition(topics.deadLetterTopicFor(record.topic()), -1));
 
         ExponentialBackOffWithMaxRetries backOff = new ExponentialBackOffWithMaxRetries(3);
         backOff.setInitialInterval(1_000);
@@ -44,12 +45,11 @@ public class KafkaConsumerConfig {
         return handler;
     }
 
-    /** This service owns its dead-letter topic, so it creates it. */
+    /** This service owns its dead-letter topics (one per source topic), so it creates them. */
     @Bean
-    NewTopic deadLetterTopic(KafkaTopicProperties topics) {
-        return TopicBuilder.name(topics.deadLetterTopic())
-                .partitions(1)
-                .replicas(topics.replicationFactor())
-                .build();
+    KafkaAdmin.NewTopics deadLetterTopics(KafkaTopicProperties topics) {
+        return new KafkaAdmin.NewTopics(topics.deadLetterTopics().stream()
+                .map(name -> TopicBuilder.name(name).partitions(1).replicas(topics.replicationFactor()).build())
+                .toArray(NewTopic[]::new));
     }
 }

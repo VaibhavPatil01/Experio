@@ -4,6 +4,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -27,6 +28,7 @@ public class NotificationRepository {
             rs.getObject("actor_id", UUID.class),
             rs.getObject("post_id", UUID.class),
             rs.getObject("comment_id", UUID.class),
+            rs.getObject("match_percent", Integer.class),
             rs.getObject("source_event_id", UUID.class),
             toInstant(rs.getObject("read_at", OffsetDateTime.class)),
             toInstant(rs.getObject("created_at", OffsetDateTime.class)));
@@ -40,8 +42,10 @@ public class NotificationRepository {
     /** @return false when this event already produced a notification for this recipient */
     public boolean insertIfAbsent(Notification notification) {
         return jdbc.sql("""
-                        INSERT INTO notifications (id, recipient_id, type, actor_id, post_id, comment_id, source_event_id, created_at)
-                        VALUES (:id, :recipientId, :type, :actorId, :postId, :commentId, :sourceEventId, :createdAt)
+                        INSERT INTO notifications (id, recipient_id, type, actor_id, post_id, comment_id, match_percent,
+                                                   source_event_id, created_at)
+                        VALUES (:id, :recipientId, :type, :actorId, :postId, :commentId, :matchPercent,
+                                :sourceEventId, :createdAt)
                         ON CONFLICT (source_event_id, recipient_id) DO NOTHING
                         """)
                 .param("id", notification.id())
@@ -50,6 +54,7 @@ public class NotificationRepository {
                 .param("actorId", notification.actorId())
                 .param("postId", notification.postId())
                 .param("commentId", notification.commentId())
+                .param("matchPercent", notification.matchPercent(), Types.SMALLINT)
                 .param("sourceEventId", notification.sourceEventId())
                 .param("createdAt", timestamp(notification.createdAt()))
                 .update() == 1;

@@ -9,13 +9,13 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Idempotent consumer: "remember the event id" and "create its notifications" commit together, in one
- * database transaction. Then, after this method returns, the Kafka offset is committed.
+ * Idempotent consumer, shared by every event type: "remember the event id" and "store its
+ * notifications" commit together, in one database transaction. Then, after this method returns, the
+ * Kafka offset is committed.
  * <ul>
  *   <li>Crash before the DB commit: nothing was stored, the event is redelivered and processed.</li>
  *   <li>Crash after the DB commit, before the offset commit: the event is redelivered, and
@@ -25,35 +25,41 @@ import java.util.UUID;
  * <p>
  * Each inserted row also raises a {@link NotificationCreated} event; the real-time push listens to it
  * AFTER the commit, so users are never shown a notification that was rolled back.
+ * <p>
+ * Deciding WHO gets notified is not done here: a planner per event type does it (pure functions,
+ * unit-tested), and the consumers pass its result in.
  */
 @Service
-class CommentEventHandler {
+class NotificationInbox {
 
-    private static final Logger log = LoggerFactory.getLogger(CommentEventHandler.class);
+    private static final Logger log = LoggerFactory.getLogger(NotificationInbox.class);
 
     private final ProcessedEventRepository processedEvents;
     private final NotificationRepository notifications;
     private final ApplicationEventPublisher events;
 
-    CommentEventHandler(ProcessedEventRepository processedEvents, NotificationRepository notifications,
-                        ApplicationEventPublisher events) {
+    NotificationInbox(ProcessedEventRepository processedEvents, NotificationRepository notifications,
+                      ApplicationEventPublisher events) {
         this.processedEvents = processedEvents;
         this.notifications = notifications;
         this.events = events;
     }
 
+    /** @return how many notifications were stored (0 for a duplicate delivery) */
     @Transactional
-    void handle(UUID eventId, Instant occurredAt, CommentAddedPayload event) {
-        if (!processedEvents.markProcessed(eventId, CommentAddedPayload.TYPE)) {
-            log.debug("Skipping duplicate event {}", eventId);
-            return;
+    int accept(UUID eventId, String eventType, List<Notification> planned) {
+        if (!processedEvents.markProcessed(eventId, eventType)) {
+            log.debug("Skipping duplicate {} event {}", eventType, eventId);
+            return 0;
         }
-        List<Notification> planned = CommentNotificationPlanner.plan(eventId, occurredAt, event);
+        int stored = 0;
         for (Notification notification : planned) {
             if (notifications.insertIfAbsent(notification)) {
                 events.publishEvent(new NotificationCreated(notification));
+                stored++;
             }
         }
-        log.debug("Event {} created {} notification(s)", eventId, planned.size());
+        log.debug("{} event {} created {} notification(s)", eventType, eventId, stored);
+        return stored;
     }
 }

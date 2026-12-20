@@ -43,6 +43,7 @@ final class CommentNotificationPlanner {
                         actorId,
                         event.postId(),
                         event.commentId(),
+                        null,
                         eventId,
                         null,
                         occurredAt))

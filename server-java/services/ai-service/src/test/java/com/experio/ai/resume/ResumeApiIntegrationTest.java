@@ -214,8 +214,9 @@ class ResumeApiIntegrationTest {
         assertThat(other).isNotEqualTo(id);
 
         quotaUsed(2);
-        assertThat(reportPrompts("Company: Initech").stream()
-                .filter(p -> FakeChatModel.lastUserText(p).contains(w)).count()).isEqualTo(1);
+        // Gemini was asked once for the Initech target (matched on the <target> block: source posts
+        // contain "Company: Initech" too)
+        assertThat(reportPrompts("Role: Backend Engineer " + w + "\nCompany: Initech\n</target>")).hasSize(1);
     }
 
     // ---------------------------------------------------------------- failures

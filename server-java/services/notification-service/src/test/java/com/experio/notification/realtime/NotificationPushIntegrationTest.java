@@ -200,7 +200,7 @@ class NotificationPushIntegrationTest {
 
     private Notification insertUnread(UUID recipient) {
         Notification notification = new Notification(UUID.randomUUID(), recipient, NotificationType.POST_COMMENTED,
-                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null, Instant.now());
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null, UUID.randomUUID(), null, Instant.now());
         repository.insertIfAbsent(notification);
         return notification;
     }

@@ -32,9 +32,9 @@ spring:
     listener:
       # Commit the offset after each record, once the listener (and its DB transaction) succeeded
       ack-mode: record
-      # One consumer thread per partition of experio.comment.events
+      # Per listener (comment events, AI events): one consumer thread per partition
       concurrency: 3
-      # Start even if core-service has not created the topic yet
+      # Start even if core-service / ai-service have not created their topics yet
       missing-topics-fatal: false
     # Only used to publish failed records to the dead-letter topic
     producer:
@@ -62,5 +62,8 @@ experio:
     allowed-origins: ${WS_ALLOWED_ORIGINS:http://localhost:5173}
   kafka:
     comment-events-topic: experio.comment.events
-    dead-letter-topic: experio.comment.events.notification-service.dlt
+    # Owned by ai-service: "post.matched.v1"
+    ai-events-topic: experio.ai.events
+    # e.g. experio.comment.events.notification-service.dlt
+    dead-letter-suffix: .notification-service.dlt
     replication-factor: ${KAFKA_REPLICATION_FACTOR:1}
