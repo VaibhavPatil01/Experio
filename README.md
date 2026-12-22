@@ -2,20 +2,22 @@
 
 Welcome to **Experio**, a next-generation, AI-driven community platform designed to revolutionize how students prepare for placements. 
 
-Experio is a comprehensive **AI-Assisted Career Prep Ecosystem**. It leverages an advanced **Retrieval-Augmented Generation (RAG)** pipeline powered by **Google Gemini, Vector Databases (Qdrant), and Asynchronous Background Processing (BullMQ/Redis)** to provide hyper-personalized resume analysis, intelligent chat assistance, and a collaborative repository of real interview experiences.
+Experio combines a collaborative repository of **real interview experiences** with **AI tools** that actively help you prepare: a chat assistant that answers from real experiences (**RAG** with **Google Gemini** and **Qdrant**) and a resume analyzer that benchmarks your resume against people who got the job.
 
 ## Purpose
 
-While there are many resources available online for interview preparation, finding experiences specifically from alumni and receiving actionable, data-backed feedback on resumes can be challenging.  
+Interview preparation resources are everywhere, but experiences from alumni and actionable, data-backed feedback on resumes are hard to find.
 
-**Experio** is designed to bridge this gap by providing a collaborative repository of **real interview experiences** shared by peers, combined with **AI-driven tools** that actively assist in preparation. 
+**Experio** bridges this gap with a collaborative repository of **real interview experiences** shared by peers, combined with **AI-driven tools** that actively assist in preparation.
 
-The platform ensures every student has **equal access to preparation resources**. Whether it's browsing interview posts by company and role, getting a resume graded by an AI that performs semantic searches against successful candidates, or practicing technical questions with a context-aware chat assistant, Experio is built to enhance collective placement readiness and confidence.
+Whether it's browsing interview posts by company and role, getting a resume graded against successful candidates, or practicing with a context-aware chat assistant, Experio gives every student **equal access to preparation resources** and builds placement readiness and confidence.
 
 ## Table of Contents
 
 - [Project Overview](#project-overview)
 - [Features](#features)
+- [Architecture](#architecture)
+- [Engineering Highlights](#engineering-highlights)
 - [Tech Stack](#tech-stack)
 - [Demo](#demo)
 - [Future Improvements](#future-improvements)
@@ -24,39 +26,54 @@ The platform ensures every student has **equal access to preparation resources**
 
 ## Project Overview
 
-Experio goes beyond standard CRUD operations. It is a highly scalable, event-driven platform where the core community features (posting, commenting, sharing) are supercharged with AI capabilities.
+Experio goes beyond standard CRUD operations. It is a highly scalable, event-driven platform built on Java microservices, where the core community features (posting, commenting, sharing) are supercharged with AI capabilities.
 
 The platform is designed to:
 - **Democratize Interview Prep**: Provide free access to real interview experiences.
 - **Provide Instant Feedback**: Use the RAG pipeline to give students instant, accurate, and non-hallucinated feedback on their resumes based on real past successful candidates.
 - **Simulate Real Interviews**: Provide a context-aware AI chat assistant that acts as an interviewer for any given company and role.
 
-Heavy background tasks like embedding synchronization and profile matching are offloaded to **BullMQ + Redis** workers. Real-time social updates and matchmaking notifications are pushed directly to the browser via **Socket.IO**.
+Services communicate through Apache Kafka events, so heavy work like embedding synchronization and profile matching happens asynchronously in the background, while resume analyses run on a PostgreSQL-backed job queue with virtual threads. Real-time social updates and match notifications are pushed directly to the browser over WebSocket.
 
 ## Features
 
-### Intelligent Interview Repository & Social Hub
-A highly scalable, event-driven community platform designed for crowd-sourced placement preparation.
-- **Structured Experience Sharing**: Write detailed interview posts using a comprehensive, multi-step form that captures round-wise breakdowns, DSA topics, core subjects, and salary details.
-- **Event-Driven Engagement**: Upvote, bookmark, and comment on experiences with real-time updates pushed directly to the browser via **Socket.IO** and a **Redis WebSockets adapter**.
-- **Asynchronous Processing**: Heavy background tasks, such as profile matching and syncing new posts to the vector database, are aggressively offloaded to asynchronous **BullMQ** worker queues.
+### Interview Experience Repository
+- Detailed round-wise posts (DSA, core subjects, salary, result), searchable and filterable by company, role and technology.
+- Votes, bookmarks, threaded comments, anonymous posting and **real-time notifications** over WebSocket.
 
-### Context-Aware AI Resume Analyzer
-A sophisticated evaluation pipeline that moves beyond basic keyword matching to deliver actionable, data-backed insights.
-- **RAG-Powered Benchmarking**: Utilizes a robust **Retrieval-Augmented Generation (RAG)** pipeline powered by **Qdrant Vector DB**. The analyzer performs semantic similarity searches against a curated database of successful past candidates to benchmark your resume.
-- **Gemini 3.5 Flash Inference**: Orchestrates document extraction and contextual retrieval, feeding the enriched structural context to Google's Gemini LLM to generate a deterministic, highly structured JSON evaluation report.
-- **Anti-Hallucination Layer**: Features a cross-referencing validation step that strictly verifies and enriches Gemini's citations against actual database documents, ensuring 100% accurate feedback.
+### AI Interview Coach (RAG Chat)
+- Answers grounded in real interview posts, with **verified citations** to the posts used.
+- Streaming responses (SSE), long conversation memory, regenerate, stop, restore deleted chats, and a guest mode.
 
-### Conversational Mock Interview Assistant
-An interactive, AI-driven chat assistant engineered to simulate high-pressure technical and HR interview rounds.
-- **Hyper-Personalized Context**: Automatically ingests the specific company, role, and user profile data to dynamically adjust the interviewer's persona and question difficulty.
-- **Stateful Memory Management**: Employs a sophisticated sliding-window memory architecture. It summarizes older conversation turns while perfectly preserving recent context to adhere strictly to the LLM's token context limits.
-- **Resilient Streaming**: Leverages Server-Sent Events (SSE) to stream AI responses smoothly to the frontend without latency bottlenecks.
+### AI Resume Analyzer
+- Upload a PDF or DOCX, pick a target role and company, and get a structured score with improvement suggestions.
+- Runs as a background job, with history, re-analyze and retry.
 
-### Enterprise-Grade Security & Cloud Infrastructure
-- **Stateless Authentication**: Secure JWT-based authentication paired with **Passport.js** for frictionless Google and GitHub OAuth 2.0 integration.
-- **Cloud Object Storage**: Direct integration with **Cloudinary** for scalable, high-performance hosting of user avatars and PDF resumes.
-- **Automated Mail Delivery**: Uses **Nodemailer** with Handlebars templates for dispatching secure OTPs and account verification emails.
+### Personalised Recommendations
+- Semantic search, similar posts, a profile-based feed, and alerts when a new post matches your profile.
+
+### Accounts & Security
+- Email verification, password reset, **Google and GitHub sign-in**, profile picture and resume upload.
+- Account deletion that erases your data from every service.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[React Frontend] --> GW[API Gateway]
+    GW --> CORE[core-service]
+    GW --> AI[ai-service]
+    GW --> NOTIF[notification-service]
+    CORE --> PG1[(PostgreSQL)]
+    AI --> PG2[(PostgreSQL)]
+    NOTIF --> PG3[(PostgreSQL)]
+    CORE -- events --> K{{Kafka}}
+    K --> AI
+    K --> NOTIF
+    AI --> Q[(Qdrant)]
+    AI --> G[Gemini]
+    NOTIF -. live push .-> U
+```
 
 ## Tech Stack
 
