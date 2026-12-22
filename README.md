@@ -60,7 +60,7 @@ Services communicate through Apache Kafka events, so heavy work like embedding s
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="client/src/assets/images/architecture/architecture-dark.png">
-  <img alt="Experio architecture: React frontend, API gateway, core, notification and AI services, Kafka, PostgreSQL, Qdrant and Gemini" src="client/src/assets/images/architecture-dark.png">
+  <img alt="Experio architecture: React frontend, API gateway, core, notification and AI services, Kafka, PostgreSQL, Qdrant and Gemini" src="client/src/assets/images/architecture/architecture-light.png">
 </picture>
 
 
