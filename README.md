@@ -58,8 +58,7 @@ Services communicate through Apache Kafka events, so heavy work like embedding s
 
 ### Architecture
 
-![Experio architecture: React frontend, API gateway, core, notification and AI services, Kafka, PostgreSQL, Qdrant and Gemini](client/src/assets/images/architecture/architecture-light.png#gh-light-mode-only)
-![Experio architecture: React frontend, API gateway, core, notification and AI services, Kafka, PostgreSQL, Qdrant and Gemini](client/src/assets/images/architecture/architecture-dark.png#gh-dark-mode-only)
+![Experio architecture: React frontend, API gateway, core, notification and AI services, Kafka, PostgreSQL, Qdrant and Gemini](client/src/assets/images/architecture/architecture-dark.png)
 
 
 | Service | Responsibility |
