@@ -58,22 +58,11 @@ Services communicate through Apache Kafka events, so heavy work like embedding s
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    U[React Frontend] --> GW[API Gateway]
-    GW --> CORE[core-service]
-    GW --> AI[ai-service]
-    GW --> NOTIF[notification-service]
-    CORE --> PG1[(PostgreSQL)]
-    AI --> PG2[(PostgreSQL)]
-    NOTIF --> PG3[(PostgreSQL)]
-    CORE -- events --> K{{Kafka}}
-    K --> AI
-    K --> NOTIF
-    AI --> Q[(Qdrant)]
-    AI --> G[Gemini]
-    NOTIF -. live push .-> U
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="client/src/assets/images/architecture/architecture-dark.png">
+  <img alt="Experio architecture: React frontend, API gateway, core, notification and AI services, Kafka, PostgreSQL, Qdrant and Gemini" src="client/src/assets/images/architecture-dark.png">
+</picture>
+
 
 | Service | Responsibility |
 |---|---|
