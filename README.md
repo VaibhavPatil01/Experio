@@ -75,6 +75,23 @@ flowchart LR
     NOTIF -. live push .-> U
 ```
 
+| Service | Responsibility |
+|---|---|
+| **api-gateway** | Single entry point: routing, CORS, rate limiting |
+| **core-service** | Accounts, JWT auth, profiles, posts, comments, votes; publishes events |
+| **ai-service** | Embeddings, semantic search, RAG chat, resume analysis, recommendations |
+| **notification-service** | Turns events into notifications and pushes them live |
+
+## Engineering Highlights
+
+- **Reliable events:** transactional outbox, idempotent consumers and dead-letter topics, so events are never lost or applied twice.
+- **Grounded AI:** retrieved posts are cited in answers, and every citation is validated against real posts before it reaches the user.
+- **Background jobs:** resume analyses run on a PostgreSQL job queue (`SKIP LOCKED`, leases, fencing tokens) on virtual threads.
+- **Security:** RS256 JWT with JWKS, rotating refresh tokens with reuse detection, OAuth2 with PKCE, per-route rate limiting.
+- **Privacy:** deleting an account triggers an event that erases the user's data in every service.
+- **Observability:** Prometheus metrics, Grafana dashboards, alerts, and distributed tracing across HTTP, the outbox and Kafka.
+- **Delivery:** 320+ Testcontainers tests on real databases, path-filtered CI per service, multi-arch non-root Docker images.
+
 ## Tech Stack
 
 ### Frontend (React Ecosystem)
@@ -85,15 +102,25 @@ flowchart LR
 - **Rich Media**: Markdown/HTML Rendering
 - **Real-Time**: Socket.IO Client
 
-### Backend (Node & AI Infrastructure)
-- **Core**: Node.js, Express.js
-- **Database**: MongoDB + Mongoose (Document Store)
-- **Vector DB**: Qdrant (Semantic Search & RAG)
-- **Message Queue**: BullMQ + Redis (Asynchronous Job Processing)
-- **AI Models**: Google GenAI SDK (Gemini 3.5 Flash & Text Embeddings)
-- **Authentication**: JWT, Passport.js (OAuth 2.0)
-- **Cloud Media**: Cloudinary + Multer
-- **Real-Time**: Socket.IO + Redis Adapter (Scalable WebSockets)
+### Backend (Microservices & AI Infrastructure)
+- **Java 21**: records, pattern matching and **virtual threads** for background jobs
+- **Spring Boot 4** / **Spring Framework 7**: native **API versioning** (`/api/v1`) and RFC 9457 **ProblemDetail** errors
+- **Spring Cloud Gateway**: single entry point with Redis-backed **rate limiting**
+- **Spring Security**: RS256 **JWT** + **JWKS**, rotating refresh tokens, **OAuth2 with PKCE** (Google, GitHub)
+- **PostgreSQL**: JPA (Hibernate) + JdbcClient, **Flyway**, full-text search (`tsvector`), `pg_trgm`, JSONB, a job queue with `SKIP LOCKED`
+- **Apache Kafka** (KRaft): **transactional outbox**, idempotent consumers, dead-letter topics, **CloudEvents**
+- **Redis**: rate limits and atomic **Lua-script** quotas
+- **Server-Sent Events** for streaming answers, **WebSocket (STOMP)** for live notifications
+
+### AI
+- **Spring AI** + **Google Gemini**: embeddings, streaming chat and **schema-validated structured output**
+- **Qdrant** vector database: semantic search, recommendations and **RAG** with verified citations
+
+### DevOps & Testing
+- **Docker** (multi-stage, non-root, **amd64 + arm64**), Docker Compose
+- **GitHub Actions**: CI per service with path filters
+- **JUnit 5** + **Testcontainers**: 320+ tests against real PostgreSQL, Kafka, Redis and Qdrant
+- **Micrometer**, **Prometheus**, **Grafana**, **OpenTelemetry** + **Jaeger** distributed tracing
 
 ## Demo
 
