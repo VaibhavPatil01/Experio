@@ -56,7 +56,7 @@ Services communicate through Apache Kafka events, so heavy work like embedding s
 - Email verification, password reset, **Google and GitHub sign-in**, profile picture and resume upload.
 - Account deletion that erases your data from every service.
 
-## Architecture
+### Architecture
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="client/src/assets/images/architecture/architecture-dark.png">
